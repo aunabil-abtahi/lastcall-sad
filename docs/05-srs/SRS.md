@@ -441,7 +441,14 @@ The prototype orientation covers hold expiry and collection for buyers, cutoff a
 
 The models specify the complete proposed system. For the academic prototype, an approved test payment adapter and synthetic issuer policy can stand in for external services. The prototype requires exactly one sale unit per listing; the full-system models allow multiple independent units.
 
-Figures A-01–A-15 retain their editable Mermaid sources below; Figure A-02 is divided into five panels, for 19 diagram source blocks in total. GitHub renders Mermaid diagrams in Markdown; a viewer without Mermaid support may show the source instead. For the faculty PDF/source submission, render each source to SVG or high-resolution PNG, insert it with its figure caption into the final document, use landscape/full-page layouts for the DFD, class diagram and ERD, then inspect the exported PDF at readable text size. Keep these source blocks with the submission. The class diagram and ERD remain detailed: use a large landscape page or tiled detail pages if reducing to A4 would make labels smaller than 10 pt.
+Figures A-01–A-15 are PNG exports from Lucidchart. Figure A-02 has five panels, so Appendix A contains 19 images. Each figure links to its editable Lucidchart source. Open the PNG at full resolution to inspect detailed labels. For the faculty PDF, place the larger figures on landscape or full-page layouts and check that labels remain readable.
+
+[lucid-appendix]: https://lucid.app/lucidchart/ecef40c9-6e6c-4374-8963-d323e4c919fd/edit
+[lucid-a-06]: https://lucid.app/lucidchart/83ab2627-1c92-4916-b6ec-0e1d9fd02e7b/edit
+[lucid-a-07]: https://lucid.app/lucidchart/99c8088f-f27a-429d-bcfe-fdebde5631a3/edit
+[lucid-a-08]: https://lucid.app/lucidchart/1a2aff29-103b-4460-91ea-a1711bb0a645/edit
+[lucid-a-09]: https://lucid.app/lucidchart/aeb0be4f-a0c4-4e1f-b001-d6aed952020d/edit
+[lucid-a-14]: https://lucid.app/lucidchart/cc8ec725-59e9-46b8-9037-adfe49d4bda7/edit
 
 ### A.1 Context diagram and level 1 DFD
 
@@ -449,201 +456,49 @@ The context diagram shows LastCall as a single process. The level 1 DFD decompos
 
 **Figure A-01. Context DFD.**
 
-```mermaid
-flowchart LR
- B[Buyer]
- I[Individual seller]
- S[Business seller]
- A[Administrator]
- X[Issuer or transport operator]
- G[Payment provider]
- L((0 LastCall))
- B -->|Credentials, queries, reservation, checkout and support requests| L
- L -->|Session, offers, order status, eligible delivery and notices| B
- I -->|Credentials, listing, evidence, fulfilment and support requests| L
- L -->|Session, review decisions and order status| I
- S -->|Credentials, business evidence, listing, fulfilment and support requests| L
- L -->|Session, review decisions and order status| S
- A -->|Credentials, review, moderation and refund decisions| L
- L -->|Session, review queue, reports and exceptions| A
- L -->|Policy, validity, transfer and redemption enquiries| X
- X -->|Policy, verification and authorised outcomes| L
- L -->|Payment and refund requests| G
- G -->|Payment and refund outcomes| L
-```
+![Figure A-01. Context DFD](diagrams/a-01.png)
+
+[Editable Lucidchart source for A-01][lucid-appendix]
 
 **Figure A-02. Level 1 DFD, panels a–e.** Each panel shows the flows incident to one numbered process. Repeated actors, processes and D1–D5 stores denote the same entities across panels; a shared flow appears at both endpoints. This is one level 1 model divided for legibility, not five extra processing stages. Context inputs and outputs in Figure A-01 are preserved.
 
 **Figure A-02a. Account access.**
 
-```mermaid
-flowchart LR
- B[Buyer]
- I[Individual seller]
- S[Business seller]
- A[Administrator]
- P1((1.0 Account and business access))
- D1[(D1 Accounts and role grants)]
- B -->|Credentials| P1
- I -->|Credentials| P1
- S -->|Credentials| P1
- A -->|Credentials| P1
- P1 -->|Session| B
- P1 -->|Session| I
- P1 -->|Session| S
- P1 -->|Session| A
- S -->|Business evidence| P1
- P1 <-->|Account and role data| D1
-```
+![Figure A-02a. Account access](diagrams/a-02a.png)
+
+[Editable Lucidchart source for A-02a][lucid-appendix]
 
 **Figure A-02b. Listing review and discovery.**
 
-```mermaid
-flowchart LR
- B[Buyer]
- I[Individual seller]
- S[Business seller]
- A[Administrator]
- X[Issuer or transport operator]
- P2((2.0 Listing review and discovery))
- P3((3.0 Reservation and payment))
- P4((4.0 Fulfilment and validity updates))
- P5((5.0 Support and reconciliation))
- D2[(D2 Listings and eligibility evidence)]
- I -->|Listing and evidence| P2
- S -->|Listing and evidence| P2
- P2 -->|Review decisions| I
- P2 -->|Review decisions| S
- B -->|Catalogue query| P2
- P2 -->|Eligible offers| B
- A -->|Eligibility decision| P2
- P2 -->|Review queue| A
- P2 -->|Policy enquiry| X
- X -->|Issuer evidence| P2
- P2 <-->|Listing, sale units and eligibility records| D2
- P4 -->|Authoritative loss of eligibility| P2
- P5 -->|Withdrawal decision| P2
- P2 -->|Affected unit and hold release decision| P3
-```
+![Figure A-02b. Listing review and discovery](diagrams/a-02b.png)
+
+[Editable Lucidchart source for A-02b][lucid-appendix]
 
 **Figure A-02c. Reservation and payment.**
 
-```mermaid
-flowchart LR
- B[Buyer]
- I[Individual seller]
- S[Business seller]
- G[Payment provider]
- P2((2.0 Listing review and discovery))
- P3((3.0 Reservation and payment))
- P5((5.0 Support and reconciliation))
- D2[(D2 Listings and eligibility evidence)]
- D3[(D3 Orders and payment attempts)]
- B -->|Reservation and checkout requests| P3
- P3 -->|Order status| B
- P3 -->|Order status| I
- P3 -->|Order status| S
- P3 -->|Payment requests| G
- G -->|Payment outcomes| P3
- P3 <-->|Availability and allocation| D2
- P3 <-->|Order state and payment attempts| D3
- P2 -->|Affected unit and hold release decision| P3
- P3 -->|Order or entitlement update| P5
-```
+![Figure A-02c. Reservation and payment](diagrams/a-02c.png)
+
+[Editable Lucidchart source for A-02c][lucid-appendix]
 
 **Figure A-02d. Fulfilment and validity updates.**
 
-```mermaid
-flowchart LR
- B[Buyer]
- I[Individual seller]
- S[Business seller]
- X[Issuer or transport operator]
- P2((2.0 Listing review and discovery))
- P4((4.0 Fulfilment and validity updates))
- P5((5.0 Support and reconciliation))
- D2[(D2 Listings and eligibility evidence)]
- D3[(D3 Orders and payment attempts)]
- D4[(D4 Fulfilment and entitlement status)]
- I -->|Fulfilment record| P4
- S -->|Fulfilment record| P4
- P4 -->|Eligible delivery and order status| B
- P4 -->|Transfer, validity and redemption enquiries| X
- X -->|Authorised outcomes and invalidations| P4
- D2 -->|Approved terms and deadlines| P4
- P4 -->|Authoritative loss of eligibility| P2
- P4 <-->|Order and completion state| D3
- P4 <-->|Transfer and redemption records| D4
- P4 -->|Paid invalidation case| P5
- P4 -->|Order or entitlement update| P5
-```
+![Figure A-02d. Fulfilment and validity updates](diagrams/a-02d.png)
+
+[Editable Lucidchart source for A-02d][lucid-appendix]
 
 **Figure A-02e. Support and reconciliation.**
 
-```mermaid
-flowchart LR
- B[Buyer]
- I[Individual seller]
- S[Business seller]
- A[Administrator]
- G[Payment provider]
- P2((2.0 Listing review and discovery))
- P3((3.0 Reservation and payment))
- P4((4.0 Fulfilment and validity updates))
- P5((5.0 Support and reconciliation))
- D3[(D3 Orders and payment attempts)]
- D5[(D5 Case and notice records)]
- B -->|Support requests| P5
- I -->|Support requests| P5
- S -->|Support requests| P5
- A -->|Moderation and refund decisions| P5
- P5 -->|Reports and exceptions| A
- P5 -->|Notices| B
- P5 -->|Refund requests| G
- G -->|Refund outcomes| P5
- P5 -->|Withdrawal decision| P2
- P4 -->|Paid invalidation case| P5
- P5 <-->|Dispute and refund state| D3
- P5 <-->|Reports, cases and notices| D5
- P3 -->|Order or entitlement update| P5
- P4 -->|Order or entitlement update| P5
-```
+![Figure A-02e. Support and reconciliation](diagrams/a-02e.png)
+
+[Editable Lucidchart source for A-02e][lucid-appendix]
 
 ### A.2 Use case diagram and descriptions
 
 **Figure A-03. Use case diagram.**
 
-```mermaid
-flowchart LR
-    Buyer[Buyer]
-    Seller[Seller]
-    Individual[Individual seller] --> Seller
-    Business[Business seller] --> Seller
-    Admin[Administrator]
-    Issuer[Issuer / operator]
-    Provider[Payment provider]
+![Figure A-03. Use case diagram](diagrams/a-03.png)
 
-    subgraph LastCall
-        UC01([UC-01 Account access])
-        UC02([UC-02 Publish surplus food])
-        UC03([UC-03 Review and publish event tickets])
-        UC04([UC-04 Discover eligible offers])
-        UC05([UC-05 Reserve and pay])
-        UC06([UC-06 Collect food or transfer event tickets])
-        UC07([UC-07 Report and resolve a case])
-        UC08([UC-08 List and review transport tickets])
-        UC09([UC-09 List and review merchant entitlements])
-        UC10([UC-10 Transfer or update entitlement status])
-        UC11([UC-11 Reconcile payments and refunds])
-    end
-
-    Buyer --> UC01 & UC04 & UC05 & UC06 & UC07 & UC10 & UC11
-    Seller --> UC01 & UC03 & UC06 & UC07 & UC08 & UC09 & UC10 & UC11
-    Business --> UC02
-    Admin --> UC01 & UC03 & UC07 & UC08 & UC09 & UC11
-    Issuer --> UC03 & UC06 & UC08 & UC09 & UC10
-    Provider --> UC05 & UC11
-```
+[Editable Lucidchart source for A-03][lucid-appendix]
 
 | ID | Use case / actors | Precondition | Main scenario | Exception and postcondition |
 |---|---|---|---|---|
@@ -665,49 +520,17 @@ flowchart LR
 
 **Figure A-04. Food activity.**
 
-```mermaid
-flowchart TD
-    Start([Start]) --> Submit[Business seller: submit food offer with stock and pickup window]
-    Submit --> ValidOffer{Valid offer and authorised business?}
-    ValidOffer -- Yes --> Publish[LastCall: publish available stock]
-    ValidOffer -- No --> Return[LastCall: return the missing field or access decision] --> End([End])
-    Publish --> Reserve[Buyer: request a reservation and start checkout]
-    Reserve --> TimelyPayment{Reserved unit and verified timely payment?}
-    TimelyPayment -- Yes --> Confirm[LastCall: confirm the order and sell the reserved unit]
-    TimelyPayment -- No --> Close[LastCall: close the unpaid order on verified decline, voiding or hold expiry]
-    Close --> Release[Release the unit only if still eligible]
-    Release --> Reconcile[Send any unapplied funds for reconciliation] --> End
-    Confirm --> Await[LastCall: await seller collection submission or pickup deadline]
-    Await --> Deadline{Pickup deadline reached?}
-    Deadline -- Yes --> Missed[Mark Missed without refund or restocking] --> End
-    Deadline -- No --> Validate[Validate seller authority, pickup window and absence of a blocking case]
-    Validate --> CollectionValid{Collection valid?}
-    CollectionValid -- No --> Await
-    CollectionValid -- Yes --> Fulfilled[Mark Fulfilled] --> End
-```
+![Figure A-04. Food activity](diagrams/a-04.png)
+
+[Editable Lucidchart source for A-04][lucid-appendix]
 
 **Eligibility review and authorised handover (UC-03, UC-08–UC-10).**
 
 **Figure A-05. Entitlement activity.**
 
-```mermaid
-flowchart TD
-    Start([Start]) --> Submit[Seller: submit category details, ownership and issuer reference]
-    Submit --> Pending[LastCall: place submission in Pending review]
-    Pending --> Review[Administrator: check ownership, issuer terms, deadline and category-specific validity]
-    Review --> Evidence[Issuer / operator: supply verification through an approved channel when available]
-    Evidence --> Eligible{Policy, validity and approved handover established?}
-    Eligible -- No --> RecordDecision[Administrator: record denial or leave pending for further evidence] --> End([End])
-    Eligible -- Yes --> Approved[Administrator: record approved method and decision]
-    Approved --> Publish[LastCall: publish eligible units]
-    Publish --> Payment[LastCall: complete UC-05 with verified success before the hold deadline]
-    Payment --> Request[Seller: request handover through the approved method]
-    Request --> ValidHandover{Order, window and eligibility valid with no blocking case?}
-    ValidHandover -- Yes --> Transfer[LastCall: record authorised delivery or transfer]
-    Transfer --> Notify[Notify buyer]
-    Notify --> Redemption[Record redemption updates only from approved evidence] --> End
-    ValidHandover -- No --> Block[Block handover and route paid exceptions for review] --> End
-```
+![Figure A-05. Entitlement activity](diagrams/a-05.png)
+
+[Editable Lucidchart source for A-05][lucid-appendix]
 
 ### A.4 Class diagram (design)
 
@@ -715,134 +538,9 @@ The domain classes describe responsibilities and relationships rather than frame
 
 **Figure A-06. Domain class diagram.**
 
-```mermaid
-classDiagram
- class Account {
-   email
-   roleGrants
-   canActOn(record)
- }
- class Listing {
-   title
-   cutoff
-   status
-   publish(decision)
- }
- class SaleUnit {
-   askingPrice
-   itemReference
-   allocationState
-   eligibilityUntil
-   reserve(order)
- }
- class FoodOffer {
-   lotQuantity
-   pickupLocation
-   pickupWindow
- }
- class EventTicket {
-   event
-   admission
-   transferDeadline
- }
- class TransportTicket {
-   mode
-   origin
-   destination
-   departure
-   seatOrClass
-   passengerRestriction
- }
- class MerchantEntitlement {
-   kind
-   valueOrBenefit
-   minimumSpend
-   expiry
-   useLimitOrBalance
-   redemptionStatus
- }
- class RedemptionEvent {
-   issuerEventReference
-   verifiedAt
-   remainingRights
- }
- class Issuer {
-   name
-   policyReference
-   verificationChannel
- }
- class EligibilityDecision {
-   reviewer
-   outcome
-   evidenceReference
-   method
- }
- class Order {
-   agreedAmount
-   holdUntil
-   status
-   confirm(payment)
- }
- class PaymentAttempt {
-   providerReference
-   requestKey
-   status
-   applicationDisposition
-   applyVerifiedResult()
- }
- class Fulfilment {
-   method
-   evidenceReference
-   completedAt
- }
- class Notice {
-   recipient
-   eventReference
- }
- class Report {
-   reason
-   disposition
-   submittedAt
- }
- class Rating {
-   score
- }
- class OrderEvent {
-   actorReference
-   time
-   transition
- }
- class Dispute {
-   status
-   blocksFulfilment
-   reason
-   decision
- }
- class Refund {
-   amount
-   providerReference
-   outcome
- }
- Account "1" --> "0..*" Listing : sells
- Account "1" --> "0..*" Order : buys
- Listing "1" *-- "1..*" SaleUnit
- SaleUnit "1" *-- "0..1" FoodOffer
- SaleUnit "1" *-- "0..1" EventTicket
- SaleUnit "1" *-- "0..1" TransportTicket
- SaleUnit "1" *-- "0..1" MerchantEntitlement
- MerchantEntitlement "1" --> "0..*" RedemptionEvent
- Issuer "0..1" --> "0..*" SaleUnit : issues
- SaleUnit "1" --> "0..*" EligibilityDecision
- SaleUnit "1" --> "0..*" Order
- Order "1" --> "0..*" PaymentAttempt
- Order "1" --> "0..1" Fulfilment
- Order "1" --> "1..*" OrderEvent
- Order "1" --> "0..*" Notice
- Listing "1" --> "0..*" Report
- Order "1" --> "0..1" Rating
- Order "1" --> "0..*" Dispute
- PaymentAttempt "1" --> "0..*" Refund
-```
+![Figure A-06. Domain class diagram](diagrams/a-06.png)
+
+[Editable Lucidchart source for A-06][lucid-a-06]
 
 Each sale unit has exactly one matching category detail. Transport modes carry shared route and schedule data and mode-specific seat, class and identity conditions. Merchant entitlement kinds carry offer terms appropriate to a coupon, voucher, digital pass or other eligible issuer-backed opportunity. Only offers with an issuer require an issuer reference.
 
@@ -852,103 +550,25 @@ Each sale unit has exactly one matching category detail. Transport modes carry s
 
 **Figure A-07. Eligibility sequence.**
 
-```mermaid
-sequenceDiagram
- actor Seller
- participant LC as LastCall
- actor Admin as Administrator
- participant Issuer as Issuer /<br/>approved channel
- participant DB as Marketplace<br/>records
- Seller->>LC: Submit terms and private ownership reference
- LC->>DB: Save pending submission
- Admin->>LC: Start eligibility review
- LC->>Issuer: Request policy or validity evidence when supported
- Issuer-->>LC: Return authoritative evidence or unknown
- Note over Admin,LC: Authorised manual evidence<br/>may substitute for an API
- Admin->>LC: Record decision with method and evidence
- alt Authorised approval, valid unit and no duplicate
- LC->>DB: Commit approval and publish eligible stock
- LC-->>Seller: Published
- else Missing, prohibited, stale or duplicate
- LC->>DB: Record decision without publishing unit
- LC-->>Seller: Pending or rejected with reason
- end
-```
+![Figure A-07. Eligibility sequence](diagrams/a-07.png)
+
+[Editable Lucidchart source for A-07][lucid-a-07]
 
 **Reserve, pay and reconcile (UC-05, UC-11).**
 
 **Figure A-08. Reservation and payment sequence.**
 
-```mermaid
-sequenceDiagram
- actor Buyer
- participant LC as LastCall
- participant DB as Order /<br/>unit records
- participant Provider as Provider /<br/>simulator
- Buyer->>LC: Reserve one available sale unit
- LC->>DB: Check cutoff and hold unit atomically
- alt Unit unavailable
- LC-->>Buyer: Reservation refused
- else Hold acquired
- LC-->>Buyer: Agreed amount and deadline
- Buyer->>LC: Initiate payment
- LC->>DB: Record pending attempt with unique request key
- Note over LC,DB: Hold expiry runs independently<br/>of callbacks (FR-ORDER-13)
- LC->>Provider: Send order reference and fixed amount
- Provider-->>LC: Supply payment outcome and reference
- LC->>Provider: Verify outcome through authorised channel
- alt Replayed verified reference
- LC-->>Buyer: Recorded outcome
- else FR-PAY-01 guard satisfied: verified timely success and eligible held unit
- LC->>DB: Apply result, confirm order and sell unit atomically
- LC-->>Buyer: Order confirmed
- else Verified funds cannot be allocated
- LC->>DB: Record refund review<br/>Preserve order and allocation
- LC-->>Buyer: Payment under review
- else Verified decline while order is Held
- LC->>DB: Mark attempt Failed and order Declined<br/>Release eligible unit
- LC-->>Buyer: New reservation required to try payment again
- else Verified decline for a closed unpaid order
- LC->>DB: Record attempt Failed, preserve order and allocation
- LC-->>Buyer: Recorded decline, reservation remains closed
- else Hold deadline reached with no applied success
- LC->>DB: Mark order Expired and release eligible unit<br/>Provider outcome may remain unknown
- LC-->>Buyer: Reservation expired, late funds go to review
- else Outcome remains unknown
- LC->>DB: Retain Pending attempt until deadline<br/>Reconcile later outcomes
- LC-->>Buyer: Payment status pending
- end
- end
-```
+![Figure A-08. Reservation and payment sequence](diagrams/a-08.png)
+
+[Editable Lucidchart source for A-08][lucid-a-08]
 
 **Confirm authorised transfer and update redemption status (UC-10).**
 
 **Figure A-09. Transfer sequence.**
 
-```mermaid
-sequenceDiagram
- actor Seller
- participant LC as LastCall
- participant Issuer as Issuer /<br/>approved channel
- participant DB as Order / item<br/>records
- actor Buyer
- Seller->>LC: Request approved handover
- LC->>DB: Read order, eligibility decision and deadline
- alt Confirmed order, authorised method, open window and no blocking case
- LC->>Issuer: Request or verify supported transfer when required
- Issuer-->>LC: Authorised response or unknown
- alt Handover established
- LC->>DB: Record fulfilment evidence and buyer notice
- LC-->>Buyer: Authorised delivery or transfer status
- Issuer-->>LC: Supply separately verified redemption update when available
- LC->>DB: Record confirmed status with provenance
- else Rejected or unknown
- LC->>DB: Retain pending status or record review case
- end
- else Transfer unavailable
- LC-->>Seller: Decline handover
- end
-```
+![Figure A-09. Transfer sequence](diagrams/a-09.png)
+
+[Editable Lucidchart source for A-09][lucid-a-09]
 
 ### A.6 State machine diagrams
 
@@ -956,30 +576,15 @@ sequenceDiagram
 
 **Figure A-10. Listing states.**
 
-```mermaid
-stateDiagram-v2
- [*] --> Draft
- Draft --> PendingReview : submission requires eligibility review
- Draft --> Published : valid food submission by authorised business
- PendingReview --> Published : eligible and approved before cutoff
- PendingReview --> Rejected : review denies eligibility
- PendingReview --> Expired : cutoff reached before approval
- Published --> Expired : cutoff reached
- Published --> Withdrawn : authorised withdrawal
-```
+![Figure A-10. Listing states](diagrams/a-10.png)
+
+[Editable Lucidchart source for A-10][lucid-appendix]
 
 **Figure A-11. Sale-unit states.**
 
-```mermaid
-stateDiagram-v2
- [*] --> Unavailable
- Unavailable --> Available : unsold eligible stock is published before cutoff
- Available --> Held : successful reservation
- Held --> Available : decline or hold expiry before cutoff and still eligible
- Held --> Sold : FR-PAY-01 timely success committed atomically
- Available --> Unavailable : cutoff or eligibility lost or withdrawal
- Held --> Unavailable : cutoff or eligibility lost or withdrawal
-```
+![Figure A-11. Sale-unit states](diagrams/a-11.png)
+
+[Editable Lucidchart source for A-11][lucid-appendix]
 
 A sold unit has no return path to available stock. A withdrawal or invalidation closes an affected unpaid reservation. A paid order follows the relevant fulfilment, dispute or refund rules.
 
@@ -987,35 +592,15 @@ A sold unit has no return path to available stock. A withdrawal or invalidation 
 
 **Figure A-12. Order and fulfilment states.**
 
-```mermaid
-stateDiagram-v2
- [*] --> Held
- Held --> Confirmed : FR-PAY-01 eligible success before hold deadline
- Held --> Declined : FR-PAY-02 verified decline closes reservation
- Held --> Expired : FR-ORDER-13 deadline reached even if payment unknown
- Held --> Voided : allocation loses eligibility
- Confirmed --> Fulfilled : valid authorised fulfilment and no blocking case
- Confirmed --> Missed : fulfilment deadline reached
- Confirmed --> Cancelled : authorised cancellation decision
- Missed --> Cancelled : authorised cancellation decision
- Confirmed --> Confirmed : upheld report opens blocking case
-```
+![Figure A-12. Order and fulfilment states](diagrams/a-12.png)
+
+[Editable Lucidchart source for A-12][lucid-appendix]
 
 **Figure A-13. Payment and refund states.**
 
-```mermaid
-stateDiagram-v2
- [*] --> Pending
- Pending --> Succeeded : verified funds received
- Pending --> Failed : verified decline
- Pending --> Expired : hold closes with outcome still unknown
- Expired --> Succeeded : verified late funds sent to refund review
- Expired --> Failed : verified late decline leaves order unchanged
- Failed --> Succeeded : contradictory verified funds sent to refund review
- Succeeded --> RefundPending : approved refund submitted
- RefundPending --> Refunded : provider confirms full refund
- RefundPending --> Succeeded : provider closes failed refund or confirms partial refund
-```
+![Figure A-13. Payment and refund states](diagrams/a-13.png)
+
+[Editable Lucidchart source for A-13][lucid-appendix]
 
 Declined, Expired and Voided orders never return to Held or Confirmed; retry requires a new order and reservation (FR-PAY-12). The unit may meanwhile be held or sold to another buyer. Payment Succeeded records verified funds, not necessarily an applied purchase: an unapplied success enters Refund review under FR-PAY-08 and never changes allocation. The payment attempt's Expired state means its local window closed with an unresolved provider outcome, not proof that no funds were collected. A still-Pending attempt moves to Expired when its unpaid hold closes; later verified funds cannot confirm the closed order. A received report does not change a confirmed sale; an upheld report blocks fulfilment through an associated case (FR-ADMIN-05–06, FR-ORDER-14). Missed does not change payment or restock the unit (FR-PAY-13, FR-LIST-08).
 
@@ -1027,197 +612,9 @@ This is a proposed logical model. The detail tables share the sale unit key and 
 
 **Figure A-14. Logical ERD.**
 
-```mermaid
-erDiagram
- ACCOUNT ||--o{ LISTING : owns
- ACCOUNT ||--o{ PURCHASE_ORDER : places
- ACCOUNT ||--o{ ELIGIBILITY_DECISION : records
- ISSUER o|--o{ SALE_UNIT : issues
- LISTING ||--|{ SALE_UNIT : offers
- SALE_UNIT ||--o| FOOD_OFFER : details
- SALE_UNIT ||--o| EVENT_TICKET : details
- SALE_UNIT ||--o| TRANSPORT_TICKET : details
- SALE_UNIT ||--o| MERCHANT_ENTITLEMENT : details
- MERCHANT_ENTITLEMENT ||--o{ REDEMPTION_EVENT : tracks
- SALE_UNIT ||--o{ ELIGIBILITY_DECISION : receives
- SALE_UNIT ||--o{ PURCHASE_ORDER : reserved_by
- PURCHASE_ORDER ||--o{ PAYMENT_ATTEMPT : has
- PAYMENT_ATTEMPT ||--o{ REFUND : refunded_by
- PURCHASE_ORDER ||--o| FULFILMENT : concludes_with
- PURCHASE_ORDER ||--|{ ORDER_EVENT : tracks
- PURCHASE_ORDER ||--o{ DISPUTE : concerns
- PURCHASE_ORDER ||--o{ NOTICE : prompts
- PURCHASE_ORDER ||--o| RATING : receives
- LISTING ||--o{ REPORT : concerns
- ACCOUNT ||--o{ REPORT : files
- ACCOUNT o|--o{ DISPUTE : opens
- ACCOUNT ||--o{ NOTICE : receives
- ACCOUNT {
-   int account_id PK
-   string email UK
-   string password_hash
-   string role_grants
-   string business_evidence_ref
- }
- ISSUER {
-   int issuer_id PK
-   string name
-   string policy_ref
-   string approved_channel
- }
- LISTING {
-   int listing_id PK
-   int seller_id FK
-   string category
-   string title
-   string currency
-   datetime cutoff
-   string status
- }
- SALE_UNIT {
-   int unit_id PK
-   int listing_id FK
-   int issuer_id FK "optional for food"
-   string normalised_item_ref
-   decimal reference_price
-   decimal asking_price
-   string allocation_state
-   datetime eligibility_until
- }
- FOOD_OFFER {
-   int unit_id PK, FK
-   string description
-   decimal quantity
-   string quantity_unit
-   string pickup_location
-   datetime pickup_start
-   datetime pickup_end
-   datetime last_suitable_time
- }
- EVENT_TICKET {
-   int unit_id PK, FK
-   string event
-   string venue
-   datetime event_start
-   string seat_or_admission
-   datetime transfer_deadline
- }
- TRANSPORT_TICKET {
-   int unit_id PK, FK
-   string mode
-   string service_number
-   string origin
-   string destination
-   datetime departure
-   string departure_zone
-   string seat_or_class
-   string passenger_restrictions
-   datetime transfer_deadline
- }
- MERCHANT_ENTITLEMENT {
-   int unit_id PK, FK
-   string kind
-   string benefit_type
-   decimal value
-   decimal minimum_spend
-   string usage_restrictions
-   datetime expiry
-   int use_limit
-   int remaining_uses
-   decimal remaining_balance
-   string ownership_evidence_ref
-   datetime transfer_deadline
-   string redemption_status
-   string redemption_evidence_ref
- }
- REDEMPTION_EVENT {
-   int event_id PK
-   int unit_id FK
-   string issuer_event_ref
-   datetime verified_at
-   string evidence_ref
-   int remaining_uses
-   decimal remaining_balance
- }
- ELIGIBILITY_DECISION {
-   int decision_id PK
-   int unit_id FK
-   int reviewer_id FK
-   string evidence_ref
-   string approved_method
-   datetime valid_until
-   string outcome
-   string reason
-   datetime decided_at
- }
- PURCHASE_ORDER {
-   int order_id PK
-   int unit_id FK
-   int buyer_id FK
-   decimal agreed_amount
-   string currency
-   datetime hold_until
-   string status
- }
- PAYMENT_ATTEMPT {
-   int attempt_id PK
-   int order_id FK
-   string request_key UK
-   string provider_ref
-   decimal amount
-   string currency
-   string status
-   string application_disposition
- }
- REFUND {
-   int refund_id PK
-   int attempt_id FK
-   string request_key UK
-   string provider_ref
-   decimal amount
-   string status
- }
- FULFILMENT {
-   int order_id PK, FK
-   string method
-   string evidence_ref
-   datetime completed_at
- }
- ORDER_EVENT {
-   int event_id PK
-   int order_id FK
-   string actor_ref
-   datetime occurred_at
-   string transition
- }
- REPORT {
-   int report_id PK
-   int listing_id FK
-   int reporter_id FK
-   string reason
-   string disposition
-   datetime submitted_at
- }
- DISPUTE {
-   int dispute_id PK
-   int order_id FK
-   int opened_by FK "optional for system cases"
-   string status
-   boolean blocks_fulfilment
-   string reason
-   string decision
- }
- NOTICE {
-   int notice_id PK
-   int order_id FK
-   int recipient_id FK
-   string event_ref
- }
- RATING {
-   int order_id PK, FK
-   int score
- }
-```
+![Figure A-14. Logical ERD](diagrams/a-14.png)
+
+[Editable Lucidchart source for A-14][lucid-a-14]
 
 - A sale unit has exactly one detail row and its type must match the listing category. Transport mode distinguishes bus from train. A quantity within a food unit describes the lot collected together. Multiple independently sold lots use separate unit keys.
 - A canonical issuer and item reference cannot identify simultaneous competing active listings or a relisted sold unit. The normalised reference is private. Review evidence remains access-controlled, separate from the public listing.
@@ -1229,15 +626,9 @@ erDiagram
 
 **Figure A-15. Deployment and recovery concept.**
 
-```mermaid
-flowchart LR
- B[Browser] -->|HTTPS| H[Web host]
- H --> W[Marketplace application]
- W <-->|Protected application data| D[(Persistent store)]
- D -->|Controlled snapshot| R[(Restricted backup storage)]
- W <-->|Authorised interface when supported| I[Issuer or approved verification channel]
- W <-->|Payment and refund requests and outcomes| P[Payment provider or prototype adapter]
-```
+![Figure A-15. Deployment and recovery concept](diagrams/a-15.png)
+
+[Editable Lucidchart source for A-15][lucid-appendix]
 
 ## Appendix B — Requirements traceability matrix
 
