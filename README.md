@@ -1,9 +1,12 @@
 # LastCall
 
-LastCall is a university software project for listing surplus food and reselling event tickets. The original DBMS application lets buyers reserve food or tickets and records changes in ticket ownership after a sale.
+**Team:** SAD-APJ · **Course:** CSE 3412 — System Analysis and Design Lab (Section B, Fall 2026, UIU)
 
-The proposed System Analysis and Design (SAD) project would extend event-ticket resale to a broader marketplace for unused tickets, coupons, and vouchers. Bus, train, and event tickets would be eligible only where transfer is lawful and the issuer permits it. The same conditions would apply to coupons and vouchers.
+LastCall is a proposed online marketplace for unused, time-sensitive products and entitlements, including surplus food, event tickets, bus and train tickets, discount coupons, gift vouchers, and eligible digital passes. Tickets, coupons, vouchers, and passes are eligible only where transfer is lawful and the issuer permits it.
 
-The [original LastCall application](https://github.com/aunabil-abtahi/lastcall) uses PHP, MySQL, HTML, CSS, and JavaScript.
+The initial academic prototype focuses on surplus food pickup and fictional event-ticket handover using synthetic data, one sale unit per listing, exclusive temporary holds, and a simulated payment provider.
 
-AI-use disclosure: OpenAI Codex assisted with repository documentation.
+- **Team roster:** [TEAM.md](./TEAM.md)
+- **Software Requirements Specification:** [docs/05-srs/SRS.md](./docs/05-srs/SRS.md)
+
+AI-use disclosure: OpenAI Codex and Google Antigravity assisted with repository documentation.
