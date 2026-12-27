@@ -664,17 +664,16 @@ export default function ListingDetailPage() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Left 2 Columns */}
           <div className="space-y-6 lg:col-span-2">
-            {/* Hero Image with Zoom-on-Hover & Floating Badges */}
-            <div className="group relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[#E5E0D6] bg-[#F2EFE9] shadow-xs">
+            {/* Hero Image */}
+            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[#E5E0D6] bg-[#F2EFE9]">
               <Image
                 src={listing.image_url || "/images/listings/biryani_feast.jpg"}
                 alt={listing.title}
                 fill
                 priority
                 sizes="(max-width: 1024px) 100vw, 66vw"
-                className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                className="object-cover"
               />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#162040]/70 to-transparent" />
               <div className="absolute inset-x-0 top-0 flex flex-wrap items-center justify-between gap-2 p-4">
                 <CountdownBadge
                   deadline={listing.sales_cutoff_at}
@@ -686,13 +685,6 @@ export default function ListingDetailPage() {
                   {listing.available_units} of {listing.total_units} units available
                 </span>
               </div>
-              {discountPct > 0 && (
-                <div className="pointer-events-none absolute bottom-3 left-4 flex items-center gap-2">
-                  <span className="rounded-md bg-white/95 px-2.5 py-1 font-mono text-xs font-bold text-[#0B7A57] shadow-xs tabular-nums">
-                    -{discountPct}% OFF · SAVE {formatBDT(Math.max(0, listing.original_price_minor - effectiveUnitMinor))}
-                  </span>
-                </div>
-              )}
             </div>
 
             {/* Title & Dietary Chips */}
@@ -943,8 +935,8 @@ export default function ListingDetailPage() {
 
           {/* Right Sticky Reserve & Seller Sidebar */}
           <aside className="space-y-5">
-            <div className="lg:sticky lg:top-24 space-y-5">
-              <div className="rounded-2xl border border-[#E5E0D6] bg-white p-5 shadow-sm">
+            <div className="sticky top-20 space-y-5">
+              <div className="rounded-2xl border border-[#E5E0D6] bg-white p-5 shadow-xs">
                 <p className="font-mono text-[11px] font-semibold tracking-wider text-[#667085] uppercase">
                   Price per unit ({listing.food_details?.portions_per_unit ?? 1} portions)
                 </p>
@@ -1017,7 +1009,7 @@ export default function ListingDetailPage() {
                   type="button"
                   disabled={!canReserve || reserving}
                   onClick={handleReserve}
-                  className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#E6484D] px-5 py-3 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#C9363B] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#646B7A] cursor-pointer"
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#E6484D] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#C9363B] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#667085] cursor-pointer"
                 >
                   <span>
                     {reserving
@@ -1028,24 +1020,9 @@ export default function ListingDetailPage() {
                           ? isExpired
                             ? "Sales Cutoff Passed"
                             : "All Units Reserved"
-                          : `Reserve & Lock Price — ${formatBDT(totalMinor)}`}
+                          : `Reserve ${quantity} ${quantity === 1 ? "Unit" : "Units"} — ${formatBDT(totalMinor)}`}
                   </span>
                 </button>
-
-                <ul className="mt-4 space-y-1.5 border-t border-[#E5E0D6] pt-3 text-xs text-[#4B5568]">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0B7A57]" aria-hidden="true" />
-                    <span>Exclusive 10-Minute Hold Lock</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0B7A57]" aria-hidden="true" />
-                    <span>SSLCOMMERZ Sandbox Protected</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0B7A57]" aria-hidden="true" />
-                    <span>Admin-Verified Seller &amp; Custody</span>
-                  </li>
-                </ul>
 
                 <button
                   type="button"
