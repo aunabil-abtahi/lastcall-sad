@@ -11,10 +11,10 @@
 
 | Artifact | Platform | Status | Link / Identifier |
 |---|---|---|---|
-| **Interactive Hi-Fi Prototype & Component Library** | Figma Design | Live (1 Master Page, 5 Sections, 6 Component Sets, 21 Frames + 2 Wired Flows) | [LastCall — SAD-APJ UI Prototype](https://www.figma.com/design/zrexOBm4XG7EuwuDmdTT24) (`fileKey: zrexOBm4XG7EuwuDmdTT24`) |
+| **Interactive Hi-Fi Prototype & Component Library** | Figma Design | Live (1 Master Page, 3 Sections, 23 Frames, 233 Wired Prototype Links, 2 Flows) | [LastCall — SAD-APJ UI Prototype](https://www.figma.com/design/zrexOBm4XG7EuwuDmdTT24) (`fileKey: zrexOBm4XG7EuwuDmdTT24`) |
 | **Visual Design System & Generated Screen Suite** | Google Stitch | Complete (10/10 Audited Screens + Design System) | [LastCall Stitch Project](https://stitch.withgoogle.com/projects/2780855204678703474) (`projectId: 2780855204678703474`, `designSystem: assets/1229399506216620724`) |
 | **Exported Stitch Screen PNGs** | Local Repo | Complete (10/10 PNGs Re-Audited) | [`docs/04-ui/screens/`](./screens/) |
-| **Exported Figma Frame Snapshots** | Local Repo | Exported (21 Frame PNGs) | [`docs/04-ui/figma/`](./figma/) |
+| **Exported Figma Frame Snapshots** | Local Repo | Exported (23 Frame PNGs) | [`docs/04-ui/figma/`](./figma/) |
 | **Brand Mark Reference** | Local Reference | Active | Hourglass mark (Deep Harbor Navy disc `#162040`, Signal Coral top sand `#E6484D`, Warm Ochre/Amber bottom sand `#C97A10` / `#F8DC76`, crisp white frame) |
 
 ---
@@ -110,15 +110,14 @@ All 10 screens below were generated and refined via Stitch MCP (`GEMINI_3_8_FLAS
 ## 6. Figma Live Prototype Registry
 
 **Figma File:** [LastCall — SAD-APJ UI Prototype](https://www.figma.com/design/zrexOBm4XG7EuwuDmdTT24) (`fileKey: zrexOBm4XG7EuwuDmdTT24`)  
-**Master Page:** `LastCall · Master Prototype & Design System` (`0:1`) · **Flow Starting Points:** `Buyer Desktop Flow` (`7:7`), `Buyer Mobile Flow` (`9:7`)
+**Master Page:** `LastCall · Complete Prototype (Desktop + Mobile)` (`0:1`) · **Wired Connections:** `233` (`Smart Animate` 200ms `ease-out` / `Back`)  
+**Flow Starting Points:** `Desktop Full Flow` (`7:7` — `01 Home`) · `Mobile Full Flow (390px)` (`9:7` — `M01 Mobile Home`)
 
-| Section | Section Node ID | Key Frames / Component Sets | Local Export Folder |
+| Section | Section Node ID | Frames (Node IDs) | Local Export Folder |
 |---|---|---|---|
-| `00 · Foundations & Component Library` | `20:1243` | Specimen `00` (`5:83`); Component Sets: `Button` (`6:68`), `Category Pill` (`6:90`), `Status Badge` (`6:109`), `Food Rescue Card` (`6:198`), `Perforated Ticket Stub Card` (`6:271`), `Navbar` (`6:309`) | [`docs/04-ui/figma/`](./figma/) |
-| `01 · Buyer Core Flow — Desktop (1280px)` | `20:1244` | `01 Home` (`7:7`), `02 Food Detail` (`7:346`), `03 Bus Detail` (`7:469`), `04 Checkout Dual Mode` (`7:564`), `04b Order Confirmation Success` (`27:758`), `05 Order & Wallet` (`7:676`) | [`docs/04-ui/figma/`](./figma/) |
-| `02 · Seller, Admin & Community — Desktop (1280px)` | `20:1245` | `06 Seller Studio` (`8:7`), `07 Admin Eligibility Desk` (`8:154`), `08 Admin Ops` (`8:302`), `09 Community & Leaderboard` (`8:408`) | [`docs/04-ui/figma/`](./figma/) |
-| `03 · Complete Mobile Suite (390px)` | `20:1246` | `10 Mobile Home` (`9:7`), `11 Mobile Food Detail` (`20:925`), `12 Mobile Bus Detail` (`20:969`), `13 Mobile Checkout` (`9:138`), `14 Mobile Order & Wallet` (`20:1013`), `15 Mobile Seller Studio` (`20:1056`), `16 Mobile Admin Eligibility Desk` (`20:1094`), `17 Mobile Admin Ops & Moderation` (`20:1128`), `18 Mobile Community & Leaderboard` (`20:1162`) | [`docs/04-ui/figma/`](./figma/) |
-| `04 · UI State Matrix & Auth` | `20:1247` | `19 UI State Matrix` (`9:181`), `20 Sign-In & Register (Desktop + 390px Mobile)` (`20:1192`) | [`docs/04-ui/figma/`](./figma/) |
+| `01 · Desktop Screens (1280px)` | `31:1781` | `01 Home` (`7:7`), `02 Food Rescue Detail` (`7:346`), `03 Bus Ticket Detail` (`7:469`), `04 Checkout (SSLCOMMERZ + Collapsible Simulator)` (`7:564`), `05 Order Success Receipt` (`31:1675`), `06 Order & Ticket Wallet` (`7:676`), `07 Seller Studio` (`8:7`), `08 Admin Eligibility Desk` (`8:154`), `09 Admin Ops & Moderation` (`8:302`), `10 Community & Leaderboard` (`8:408`), `11 Sign-In & Register` (`31:1740`) | [`docs/04-ui/figma/`](./figma/) |
+| `02 · Mobile Screens (390px)` | `31:1782` | `M01 Mobile Home` (`9:7`), `M02 Mobile Food Rescue Detail` (`20:925`), `M03 Mobile Bus Ticket Detail` (`20:969`), `M04 Mobile Checkout` (`9:138`), `M05 Mobile Order Success Receipt` (`31:1700`), `M06 Mobile Order & Ticket Wallet` (`20:1013`), `M07 Mobile Seller Studio` (`20:1056`), `M08 Mobile Admin Eligibility Desk` (`20:1094`), `M09 Mobile Admin Ops & Moderation` (`20:1128`), `M10 Mobile Community & Leaderboard` (`20:1162`), `M11 Mobile Sign-In & Register` (`20:1222`) | [`docs/04-ui/figma/`](./figma/) |
+| `03 · UI State Matrix` | `31:1783` | `12 Week-03 UI State Matrix` (`9:181`) | [`docs/04-ui/figma/`](./figma/) |
 
 ---
 
