@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Package,
   Plus,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -29,7 +30,14 @@ export function Navbar() {
   const router = useRouter();
   const { user, authenticated, unreadNotifications, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [navSearch, setNavSearch] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const handleNavSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = navSearch.trim();
+    router.push(trimmed ? `/?q=${encodeURIComponent(trimmed)}` : "/");
+  };
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -87,13 +95,31 @@ export function Navbar() {
 
   return (
     <>
+      {/* Slim Top Trust & Announcement Utility Bar */}
+      <div className="hidden bg-[#0F1730] text-white/90 sm:block">
+        <div className="mx-auto flex h-8 max-w-[1200px] items-center justify-between gap-4 px-4 text-[11px] font-medium sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2 truncate">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#34D399]" aria-hidden="true" />
+            <span className="truncate">
+              Bangladesh&apos;s Verified Time-Sensitive Marketplace · SSLCOMMERZ Protected · Admin-Vetted Ticket Custody
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-white/75 tabular-nums">
+            <span>BST (UTC+06:00)</span>
+            <Link href="/terms" className="underline decoration-white/30 underline-offset-2 hover:text-white">
+              Policy
+            </Link>
+          </div>
+        </div>
+      </div>
+
       <header className="sticky top-0 z-40 border-b border-[#E5E0D6] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           {/* Left: Brand + Desktop Nav */}
-          <div className="flex items-center gap-6">
+          <div className="flex min-w-0 items-center gap-5">
             <Link
               href="/"
-              className="flex items-center gap-2.5 rounded-lg focus-visible:outline-[#162040]"
+              className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-[#162040]"
               aria-label="LastCall Marketplace Home"
             >
               <BrandMark size={34} />
@@ -101,30 +127,30 @@ export function Navbar() {
                 <span className="font-display text-lg font-bold leading-none tracking-tight text-[#162040]">
                   LastCall
                 </span>
-                <span className="hidden text-[10px] font-medium tracking-wider text-[#667085] uppercase sm:block">
+                <span className="hidden text-[10px] font-medium tracking-wider text-[#646B7A] uppercase sm:block">
                   Bangladesh · Time-Sensitive Deals
                 </span>
               </div>
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
-              {desktopLinks.map((item) => {
+            <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 md:flex">
+              {desktopLinks.slice(0, 4).map((item) => {
                 const active = isActive(item.href);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`relative rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    className={`relative whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                       active
-                        ? "text-[#162040] font-semibold"
-                        : "text-[#4B5563] hover:bg-[#F2EFE9]/70 hover:text-[#162040]"
+                        ? "font-semibold text-[#162040]"
+                        : "text-[#4B5568] hover:bg-[#F2EFE9]/70 hover:text-[#162040]"
                     }`}
                   >
                     {item.label}
                     {active && (
                       <span
                         aria-hidden="true"
-                        className="absolute inset-x-3 bottom-0.5 h-0.5 rounded-full bg-[#162040]"
+                        className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#162040]"
                       />
                     )}
                   </Link>
@@ -134,17 +160,17 @@ export function Navbar() {
               {authenticated && canSell && (
                 <Link
                   href="/seller/dashboard"
-                  className={`relative rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  className={`relative whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                     isActive("/seller")
-                      ? "text-[#162040] font-semibold"
-                      : "text-[#4B5563] hover:bg-[#F2EFE9]/70 hover:text-[#162040]"
+                      ? "font-semibold text-[#162040]"
+                      : "text-[#4B5568] hover:bg-[#F2EFE9]/70 hover:text-[#162040]"
                   }`}
                 >
                   Seller Studio
                   {isActive("/seller") && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-3 bottom-0.5 h-0.5 rounded-full bg-[#162040]"
+                      className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#162040]"
                     />
                   )}
                 </Link>
@@ -153,9 +179,9 @@ export function Navbar() {
               {authenticated && isAdmin && (
                 <Link
                   href="/admin"
-                  className={`relative rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  className={`relative whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                     isActive("/admin")
-                      ? "text-[#162040] font-semibold"
+                      ? "font-semibold text-[#162040]"
                       : "text-[#8A5106] hover:bg-[#FEF6E6] hover:text-[#8A5106]"
                   }`}
                 >
@@ -163,7 +189,7 @@ export function Navbar() {
                   {isActive("/admin") && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-3 bottom-0.5 h-0.5 rounded-full bg-[#C97A10]"
+                      className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#C97A10]"
                     />
                   )}
                 </Link>
@@ -171,8 +197,30 @@ export function Navbar() {
             </nav>
           </div>
 
-          {/* Right: Dhaka Clock, Notifications, CTA & Auth */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          {/* Center: Integrated Desktop Search Bar */}
+          <form
+            onSubmit={handleNavSearch}
+            role="search"
+            className="hidden max-w-xs flex-1 lg:flex xl:max-w-sm"
+          >
+            <div className="relative w-full">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#646B7A]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={navSearch}
+                onChange={(e) => setNavSearch(e.target.value)}
+                placeholder="Search deals, routes, cities..."
+                aria-label="Search marketplace deals"
+                className="h-9 w-full rounded-full border border-[#E5E0D6] bg-[#FAF8F5] pr-3 pl-9 text-xs text-[#162040] placeholder:text-[#646B7A] focus:border-[#162040] focus:bg-white"
+              />
+            </div>
+          </form>
+
+          {/* Right: Live Clock, Notifications, Sell CTA & Auth */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             <DhakaClockChip className="hidden xl:inline-flex" />
 
             {authenticated ? (
@@ -193,10 +241,10 @@ export function Navbar() {
                 {canSell && (
                   <Link
                     href="/seller/listings/new"
-                    className="hidden items-center gap-1.5 rounded-lg bg-[#162040] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1E2954] lg:inline-flex"
+                    className="hidden items-center gap-1.5 rounded-full bg-[#162040] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1E2954] lg:inline-flex"
                   >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>List an Item</span>
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Sell / List Deal</span>
                   </Link>
                 )}
 

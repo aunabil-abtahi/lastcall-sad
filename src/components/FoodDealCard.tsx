@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { CheckCircle2, MapPin, UtensilsCrossed } from "lucide-react";
+import { CheckCircle2, MapPin, Star, UtensilsCrossed } from "lucide-react";
 import type { Listing } from "@/lib/types";
 import {
   calcDiscountPercent,
@@ -30,6 +30,7 @@ export function FoodDealCard({ listing, serverNow }: FoodDealCardProps) {
 
   const effectiveMinor = listing.effective_price_minor || dynamicPrice.effective_price_minor;
   const discountPct = calcDiscountPercent(listing.original_price_minor, effectiveMinor);
+  const savingsMinor = Math.max(0, listing.original_price_minor - effectiveMinor);
 
   const sortedTiers = [...(listing.discount_rules ?? [])].sort(
     (a, b) => b.threshold_minutes - a.threshold_minutes
@@ -50,26 +51,34 @@ export function FoodDealCard({ listing, serverNow }: FoodDealCardProps) {
   const isSoldOut = available <= 0;
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-[#E5E0D6] bg-white transition-all hover:border-[#162040]/35 hover:shadow-md">
-      {/* Edge-to-Edge 16:10 Food Photo */}
+    <article className="card-commerce animate-fade-slide-up group flex flex-col overflow-hidden rounded-xl border border-[#E5E0D6] bg-white hover:border-[#162040]/35">
+      {/* Edge-to-Edge 16:10 Food Photo with bottom gradient scrim */}
       <Link href={`/listings/${listing.id}`} className="relative block aspect-[16/10] w-full overflow-hidden bg-[#F2EFE9]">
         <Image
           src={imgSrc}
           alt={listing.title}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-          className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          className="object-cover transition-transform duration-300 group-hover:scale-[1.04]"
         />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#162040]/70 to-transparent" />
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-3">
           <CountdownBadge deadline={listing.sales_cutoff_at} serverNow={serverNow} variant="dark" />
           {discountPct > 0 && (
             <span className="rounded-md bg-[#0B7A57] px-2.5 py-1 font-mono text-xs font-bold text-white shadow-xs tabular-nums">
-              -{discountPct}% NOW
+              -{discountPct}% OFF
             </span>
           )}
         </div>
+        {savingsMinor > 0 && !isSoldOut && (
+          <div className="pointer-events-none absolute bottom-2.5 left-3">
+            <span className="rounded bg-white/95 px-2 py-0.5 font-mono text-[11px] font-bold text-[#0B7A57] shadow-xs tabular-nums">
+              SAVE {formatBDT(savingsMinor)}
+            </span>
+          </div>
+        )}
         {isSoldOut && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#162040]/60">
+          <div className="absolute inset-0 flex items-center justify-center bg-[#162040]/65">
             <span className="rounded-lg bg-white px-3 py-1 font-mono text-xs font-bold text-[#162040]">
               ALL LOTS RESERVED
             </span>
@@ -77,30 +86,38 @@ export function FoodDealCard({ listing, serverNow }: FoodDealCardProps) {
         )}
       </Link>
 
-      {/* Card Body */}
+      {/* Card Body: 3-tier merchandising stack */}
       <div className="flex flex-1 flex-col p-4">
-        <div className="flex items-start justify-between gap-2">
-          <Link
-            href={`/listings/${listing.id}`}
-            className="font-display text-lg font-bold leading-snug text-[#162040] transition-colors group-hover:text-[#1E2954] line-clamp-2"
-          >
-            {listing.title}
-          </Link>
+        {/* Tier 1: Merchant + KYC + Rating */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4B5568]">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate font-semibold text-[#162040]">{listing.seller_display_name}</span>
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0B7A57]" aria-label="KYC Verified" />
+          </div>
+          {(listing.seller_rating ?? 0) > 0 ? (
+            <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold text-[#162040] tabular-nums">
+              <Star className="h-3 w-3 fill-[#C97A10] text-[#C97A10]" aria-hidden="true" />
+              {Number(listing.seller_rating).toFixed(1)}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[11px] text-[#646B7A]">
+              <MapPin className="h-3 w-3" aria-hidden="true" />
+              {listing.area}
+            </span>
+          )}
         </div>
 
-        {/* Merchant + Dhaka Neighborhood + KYC Badge */}
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#4B5563]">
-          <span className="font-medium text-[#162040]">{listing.seller_display_name}</span>
-          <span aria-hidden="true" className="text-[#E5E0D6]">•</span>
-          <span className="inline-flex items-center gap-1">
-            <MapPin className="h-3 w-3 text-[#667085]" aria-hidden="true" />
-            {listing.area}, {listing.city}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded bg-[#E9F7F1] px-1.5 py-0.5 text-[11px] font-semibold text-[#0B7A57]">
-            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-            KYC Verified
-          </span>
-        </div>
+        {/* Tier 2: Bold 2-line title + location */}
+        <Link
+          href={`/listings/${listing.id}`}
+          className="mt-1.5 font-display text-[17px] font-bold leading-snug text-[#162040] transition-colors group-hover:text-[#1E2954] line-clamp-2"
+        >
+          {listing.title}
+        </Link>
+        <p className="mt-1 inline-flex items-center gap-1 text-xs text-[#646B7A]">
+          <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span className="truncate">{listing.area}, {listing.city}</span>
+        </p>
 
         {/* Pickup Window + Units Bar */}
         <div className="mt-3 space-y-1.5">
@@ -161,10 +178,10 @@ export function FoodDealCard({ listing, serverNow }: FoodDealCardProps) {
 
           <Link
             href={`/listings/${listing.id}`}
-            className={`inline-flex items-center justify-center rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-[44px] items-center justify-center rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
               isSoldOut
-                ? "border border-[#E5E0D6] bg-[#F2EFE9] text-[#667085]"
-                : "bg-[#E6484D] text-white hover:bg-[#C9363B]"
+                ? "border border-[#E5E0D6] bg-[#F2EFE9] text-[#646B7A]"
+                : "bg-[#E6484D] text-white shadow-xs hover:bg-[#C9363B]"
             }`}
           >
             {isSoldOut ? "View Lot" : "Reserve Lot"}
