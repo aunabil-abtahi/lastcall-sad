@@ -441,13 +441,14 @@ export async function settlePaymentInTransaction(
     await client.query(
       `
       INSERT INTO public.notifications (user_id, order_id, title, body, kind)
-      VALUES (
-        $1, $2, 'Late Payment Routed to Refund Review',
-        'A verified payment for Order #' || $2 || ' could not be applied and has been queued for manual Refund Review (D3).',
-        'warning'
-      )
+      VALUES ($1, $2, $3, $4, 'warning')
       `,
-      [order.buyer_id, order.id]
+      [
+        order.buyer_id,
+        order.id,
+        "Late Payment Routed to Refund Review",
+        `A verified payment for Order #${order.id} could not be applied and has been queued for manual Refund Review (D3).`,
+      ]
     );
   } else if (decision.disposition === "applied") {
     // FR-NOTIFY-01: Confirmation notification to buyer

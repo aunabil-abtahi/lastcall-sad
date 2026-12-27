@@ -130,13 +130,14 @@ export async function runMaintenanceSweepInClient(
     await client.query(
       `
       INSERT INTO public.notifications (user_id, order_id, title, body, kind)
-      VALUES (
-        $1, $2, 'Order Marked Missed',
-        'The fulfilment deadline for Order #' || $2 || ' passed before completion.',
-        'warning'
-      )
+      VALUES ($1, $2, $3, $4, 'warning')
       `,
-      [order.buyer_id, order.id]
+      [
+        order.buyer_id,
+        order.id,
+        "Order Marked Missed",
+        `The fulfilment deadline for Order #${order.id} passed before completion.`,
+      ]
     );
   }
 

@@ -369,7 +369,7 @@ describeLiveDb("SRS v0.2 Live PostgreSQL 17 Acceptance Suite (DATABASE_URL)", ()
       [paidOrderId, adminId]
     );
     await query(
-      `UPDATE public.orders SET fulfilment_deadline_at = NOW() - INTERVAL '1 minute' WHERE id = $1`,
+      `UPDATE public.orders SET hold_expires_at = NOW() - INTERVAL '5 minutes', fulfilment_deadline_at = NOW() - INTERVAL '1 minute' WHERE id = $1`,
       [paidOrderId]
     );
 
