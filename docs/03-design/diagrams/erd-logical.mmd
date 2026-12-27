@@ -1,0 +1,416 @@
+%% LastCall SRS v0.2 — Complete Unified Logical ERD (Supabase PostgreSQL 17, 33 Tables, 3NF)
+%% Prices stored as BIGINT *_minor (paisa, 100 = 1 BDT) with currency CHAR(3) DEFAULT BDT
+%% CSE 3412 SAD Lab (Section B, Fall 2026) — Team SAD-APJ
+erDiagram
+    locations {
+        bigint id PK
+        text city
+        text area
+        text address_line
+        timestamptz created_at
+    }
+
+    users {
+        bigint id PK
+        text full_name
+        text email UK
+        text phone UK
+        text password_hash
+        text profile_picture_url
+        text role
+        boolean can_sell_individual
+        bigint location_id FK
+        text account_status
+        boolean terms_accepted
+        timestamptz created_at
+    }
+
+    sessions {
+        bigint id PK
+        text token_hash UK
+        bigint user_id FK
+        text csrf_token
+        timestamptz last_active_at
+        timestamptz expires_at
+        timestamptz absolute_expires_at
+        timestamptz revoked_at
+        text ip_address
+    }
+
+    login_attempts {
+        bigint id PK
+        text identifier
+        text ip_address
+        boolean succeeded
+        timestamptz attempted_at
+    }
+
+    seller_profiles {
+        bigint id PK
+        bigint user_id FK,UK
+        text seller_type
+        text business_name
+        text verification_document_path
+        text verification_status
+        bigint verified_by FK
+        timestamptz verified_at
+        text rejection_reason
+    }
+
+    app_settings {
+        text setting_key PK
+        text setting_value
+        text description
+        bigint updated_by FK
+        timestamptz updated_at
+    }
+
+    events {
+        bigint id PK
+        bigint organizer_id FK
+        bigint location_id FK
+        text event_name
+        text description
+        text venue_name
+        timestamptz event_start_at
+        text event_status
+    }
+
+    listings {
+        bigint id PK
+        bigint seller_id FK
+        bigint location_id FK
+        text category
+        text title
+        text description
+        text image_url
+        bigint original_price_minor
+        bigint sale_price_minor
+        char3 currency
+        timestamptz sales_cutoff_at
+        text listing_status
+        boolean is_demo
+        timestamptz created_at
+    }
+
+    sale_units {
+        bigint id PK
+        bigint listing_id FK
+        text unit_label
+        text unit_status
+        timestamptz fulfilment_deadline_at
+        timestamptz eligibility_expires_at
+        text issuer_slug
+        text canonical_ref_hash
+        bigint active_hold_order_id FK
+        bigint sold_order_id FK
+        bigint current_owner_id FK
+    }
+
+    discount_rules {
+        bigint id PK
+        bigint listing_id FK
+        int threshold_minutes
+        numeric discount_percent
+    }
+
+    food_offer_details {
+        bigint listing_id PK,FK
+        text food_category
+        int portions_per_unit
+        timestamptz pickup_start_at
+        timestamptz pickup_end_at
+        timestamptz suitability_limit_at
+        text pickup_address
+        text_array dietary_tags
+    }
+
+    event_ticket_details {
+        bigint sale_unit_id PK,FK
+        bigint event_id FK
+        text issuer_name
+        text event_name
+        text venue_name
+        timestamptz event_start_at
+        text seat_or_tier
+        timestamptz transfer_deadline_at
+        text permitted_handover_method
+        text ticket_code_private
+    }
+
+    bus_ticket_details {
+        bigint sale_unit_id PK,FK
+        text operator_name
+        text coach_number
+        text origin_city
+        text destination_city
+        text boarding_point
+        timestamptz departure_at
+        text coach_class
+        text seat_number
+        timestamptz transfer_deadline_at
+        text permitted_handover_method
+        text booking_pnr_private
+    }
+
+    draft_entitlement_details {
+        bigint listing_id PK,FK
+        text entitlement_kind
+        jsonb payload_json
+        text compliance_note
+    }
+
+    eligibility_decisions {
+        bigint id PK
+        bigint sale_unit_id FK
+        bigint listing_id FK
+        bigint reviewer_id FK
+        text decision
+        text issuer_source
+        text observed_status
+        text permitted_handover_method
+        timestamptz eligibility_expires_at
+        text reason
+        timestamptz decided_at
+    }
+
+    private_evidence {
+        bigint id PK
+        bigint sale_unit_id FK
+        bigint listing_id FK
+        bigint uploaded_by FK
+        text evidence_type
+        text storage_path
+        text summary_note
+        timestamptz created_at
+    }
+
+    orders {
+        bigint id PK
+        bigint buyer_id FK
+        bigint listing_id FK
+        int quantity
+        bigint quoted_amount_minor
+        char3 currency
+        text order_status
+        timestamptz hold_expires_at
+        timestamptz fulfilment_deadline_at
+        timestamptz fulfilled_at
+        bigint fulfilled_by FK
+        text fulfilment_method
+    }
+
+    order_units {
+        bigint order_id PK,FK
+        bigint sale_unit_id PK,FK
+        bigint unit_price_minor
+    }
+
+    payment_attempts {
+        bigint id PK
+        bigint order_id FK
+        text provider
+        text idempotency_key UK
+        text transaction_reference UK
+        bigint amount_minor
+        char3 currency
+        text attempt_status
+        text application_disposition
+        text card_type
+        jsonb gateway_payload
+        timestamptz verified_at
+    }
+
+    refund_reviews {
+        bigint id PK
+        bigint order_id FK
+        bigint payment_attempt_id FK,UK
+        bigint amount_minor
+        char3 currency
+        text reason
+        text review_status
+        bigint reviewer_id FK
+        text resolution_note
+    }
+
+    order_events {
+        bigint id PK
+        bigint order_id FK
+        bigint actor_id FK
+        text actor_type
+        text from_status
+        text to_status
+        text event_type
+        text note
+        jsonb metadata
+        timestamptz created_at
+    }
+
+    ticket_ownership_history {
+        bigint id PK
+        bigint sale_unit_id FK
+        bigint from_user_id FK
+        bigint to_user_id FK
+        bigint order_id FK
+        text transfer_method
+        timestamptz transferred_at
+    }
+
+    exception_cases {
+        bigint id PK
+        bigint order_id FK
+        bigint report_id FK
+        bigint opened_by FK
+        text case_status
+        text reason
+        text resolution_note
+        bigint resolved_by FK
+    }
+
+    notifications {
+        bigint id PK
+        bigint user_id FK
+        bigint order_id FK
+        text title
+        text body
+        text kind
+        boolean is_read
+        timestamptz created_at
+    }
+
+    reviews {
+        bigint id PK
+        bigint order_id FK,UK
+        bigint buyer_id FK
+        bigint seller_id FK
+        smallint rating
+        text review_text
+        text review_image_url
+        timestamptz created_at
+    }
+
+    community_posts {
+        bigint id PK
+        bigint author_id FK
+        text topic
+        text title
+        text content
+        text image_url
+        boolean is_edited
+        timestamptz created_at
+    }
+
+    community_comments {
+        bigint id PK
+        bigint post_id FK
+        bigint parent_id FK
+        bigint author_id FK
+        text content
+        timestamptz created_at
+    }
+
+    community_likes {
+        bigint post_id PK,FK
+        bigint user_id PK,FK
+        timestamptz created_at
+    }
+
+    community_post_edits {
+        bigint id PK
+        bigint post_id FK
+        text old_title
+        text old_content
+        text old_topic
+        timestamptz edited_at
+    }
+
+    reports {
+        bigint id PK
+        bigint reporter_id FK
+        bigint reported_user_id FK
+        bigint listing_id FK
+        bigint post_id FK
+        text report_reason
+        text report_status
+        bigint reviewed_by FK
+        text resolution_note
+    }
+
+    followed_sellers {
+        bigint follower_id PK,FK
+        bigint seller_id PK,FK
+        timestamptz followed_at
+    }
+
+    user_preferences {
+        bigint id PK
+        bigint user_id FK,UK
+        text preferred_category
+        text preferred_city
+        text preferred_area
+        timestamptz updated_at
+    }
+
+    audit_logs {
+        bigint id PK
+        text table_name
+        bigint record_id
+        text action
+        bigint actor_id FK
+        jsonb old_data
+        jsonb new_data
+        timestamptz changed_at
+    }
+
+    locations ||--o{ users : "resides_at"
+    locations ||--o{ events : "hosted_at"
+    locations ||--o{ listings : "located_at"
+
+    users ||--o{ sessions : "authenticates"
+    users ||--o| seller_profiles : "applies_kyc"
+    users ||--o{ app_settings : "configures_runtime"
+    users ||--o{ events : "organizes"
+    users ||--o{ listings : "sells"
+    users ||--o{ orders : "buys"
+    users ||--o{ notifications : "receives"
+    users ||--o{ reviews : "writes"
+    users ||--o{ reports : "submits"
+    users ||--o{ community_posts : "authors"
+    users ||--o{ community_comments : "comments"
+    users ||--o{ community_likes : "likes"
+    users ||--o{ followed_sellers : "follows"
+    users ||--o| user_preferences : "configures"
+    users ||--o{ audit_logs : "acts_in"
+
+    events ||--o{ event_ticket_details : "issues"
+
+    listings ||--|{ sale_units : "contains"
+    listings ||--o{ discount_rules : "decays_by"
+    listings ||--o| food_offer_details : "food_terms"
+    listings ||--o| draft_entitlement_details : "draft_terms"
+    listings ||--o{ orders : "ordered_in"
+    listings ||--o{ reports : "flagged_by"
+
+    sale_units ||--o| event_ticket_details : "event_terms"
+    sale_units ||--o| bus_ticket_details : "bus_terms"
+    sale_units ||--o{ eligibility_decisions : "reviewed_by"
+    sale_units ||--o{ private_evidence : "evidenced_by"
+    sale_units ||--o{ order_units : "allocated_to"
+    sale_units ||--o{ ticket_ownership_history : "custody_of"
+
+    orders ||--|{ order_units : "locks"
+    orders ||--o{ payment_attempts : "settled_by"
+    orders ||--o{ refund_reviews : "reconciled_by"
+    orders ||--|{ order_events : "audited_by"
+    orders ||--o{ exception_cases : "blocked_by"
+    orders ||--o| reviews : "rated_by"
+    orders ||--o{ notifications : "triggers"
+
+    payment_attempts ||--o| refund_reviews : "unapplied_funds"
+    reports ||--o{ exception_cases : "opens"
+
+    community_posts ||--o{ community_comments : "has"
+    community_comments ||--o{ community_comments : "replies_to"
+    community_posts ||--o{ community_likes : "liked_by"
+    community_posts ||--o{ community_post_edits : "revisions"
+    community_posts ||--o{ reports : "reported_in"

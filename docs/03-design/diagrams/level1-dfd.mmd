@@ -1,0 +1,80 @@
+%% LastCall SRS v0.2 — Level 1 Data Flow Diagram
+%% CSE 3412 SAD Lab (Section B, Fall 2026) — Team SAD-APJ
+flowchart TB
+    Buyer["Buyer"]
+    Seller["Business / Individual Seller"]
+    Admin["System Administrator"]
+    Issuers["Event / Bus Issuers"]
+    SSL["SSLCOMMERZ Sandbox V4"]
+    PaySim["Academic Payment Simulator"]
+
+    P1("1.0 Auth, Sessions &<br/>Seller KYC")
+    P2("2.0 Listing, Time-Decay<br/>& Eligibility Review Desk")
+    P3("3.0 Catalogue Search,<br/>Expiring Soon & For You")
+    P4("4.0 Atomic Reservation<br/>& Dual Payment")
+    P5("5.0 Fulfilment, Custody<br/>& Digital Ticket Wallet")
+    P6("6.0 Moderation, Exceptions<br/>& Refund Review")
+    P7("7.0 Community Hub,<br/>Reviews & Seller BI")
+    P8("8.0 Expiry & Missed-Order<br/>Maintenance Sweep")
+
+    D1[("D1: Users, Sessions,<br/>Login Attempts & KYC")]
+    D2[("D2: Events, Listings,<br/>Sale Units & Rules")]
+    D3[("D3: Orders, Order Units<br/>& Payment Attempts")]
+    D4[("D4: Order Events &<br/>Ownership History")]
+    D5[("D5: Reports, Exceptions<br/>& Refund Reviews")]
+    D6[("D6: Reviews, Community,<br/>Follows & BI Views")]
+    D7[("D7: Notifications &<br/>Audit Logs")]
+    D8[("D8: Supabase Storage<br/>(public-media / private-evidence)")]
+
+    Buyer -->|"Credentials, profile"| P1
+    Seller -->|"Credentials, KYC docs"| P1
+    Admin -->|"KYC approve/reject, user status"| P1
+    P1 <--> D1
+    P1 -->|"Private KYC IDs"| D8
+
+    Seller -->|"Food lots, discount rules, event/bus/drafts"| P2
+    Issuers -->|"Transfer policy and validity evidence"| P2
+    Admin -->|"Eligibility approve/reject + reason"| P2
+    P2 <--> D2
+    P2 -->|"Private PNR and proofs"| D8
+    P2 -->|"Status/price audit diff"| D7
+
+    Buyer -->|"Keyword, category, city/area, sort"| P3
+    P3 <--> D2
+    P3 <--> D6
+    P3 -->|"Reservable deals and dynamic BDT prices"| Buyer
+
+    Buyer -->|"Reserve N food units / 1 ticket + checkout"| P4
+    P4 <-->|"SELECT FOR UPDATE lock"| D2
+    P4 <--> D3
+    P4 -->|"Order transition event"| D4
+    P4 <-->|"Gateway init, IPN and validation API"| SSL
+    P4 <-->|"Deterministic test outcomes"| PaySim
+    P4 -->|"Late/excess verified success"| D5
+    P4 -->|"Order confirmation notice"| D7
+
+    Buyer -->|"Wallet lookup, pickup/handover status"| P5
+    Seller -->|"Pickup / boarding-pass handover confirm"| P5
+    Issuers -->|"Authorised transfer confirmation"| P5
+    P5 <--> D3
+    P5 <--> D4
+    P5 -->|"Check blocking cases"| D5
+    P5 -->|"Digital Event and Bus passes"| Buyer
+
+    Buyer -->|"Listing or post report"| P6
+    Admin -->|"Report uphold, exception and refund decision, Demo Studio"| P6
+    P6 <--> D5
+    P6 -->|"Withdraw unsold units / void unpaid holds"| D2
+    P6 -->|"Voided hold / cancelled status"| D3
+    P6 -->|"Audit and resolution notices"| D7
+
+    Buyer -->|"Verified photo review, follow, forum post/like/comment"| P7
+    Seller -->|"BI dashboard request"| P7
+    P7 <--> D6
+    P7 <-->|"Public review and forum media"| D8
+    P7 -->|"Analytics KPIs and leaderboard"| Seller
+    P7 -->|"Feed and leaderboard"| Buyer
+
+    P8 <-->|"Expire past-cutoff listings, release units"| D2
+    P8 <-->|"Expire unpaid holds, mark Missed orders"| D3
+    P8 -->|"System transition events"| D4

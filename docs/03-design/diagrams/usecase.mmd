@@ -1,0 +1,71 @@
+%% LastCall SRS v0.2 — Use Case Overview Diagram
+%% CSE 3412 SAD Lab (Section B, Fall 2026) — Team SAD-APJ
+flowchart LR
+    Visitor["Unauthenticated Visitor"]
+    Buyer["Registered Buyer"]
+    BizSeller["Business Seller<br/>(Food / Organizer / Bus Op)"]
+    IndSeller["Individual Seller<br/>(Reseller)"]
+    Admin["System Administrator"]
+    SSL["SSLCOMMERZ Sandbox V4"]
+    PaySim["Academic Payment Simulator"]
+    Issuers["Event / Bus Issuers"]
+
+    subgraph LastCall["LastCall Marketplace Boundary (SRS v0.2)"]
+        UC01(["UC-01: Account Access, Roles & Seller KYC"])
+        UC02(["UC-02: Publish Multi-Unit Food & Time-Decay Rules"])
+        UC03(["UC-03: Create Event, Issue & Review Event Tickets"])
+        UC04(["UC-04: Discover Offers, Filter, Expiring Soon & For You"])
+        UC05(["UC-05: Reserve Units & Pay (Dual Mode)"])
+        UC06(["UC-06: Collect Food, Handover Tickets & Digital Wallet"])
+        UC07(["UC-07: Report, Moderate, Ops Center & Photo Reviews"])
+        UC08(["UC-08: List & Review Bus Tickets (Live) / Train Draft (NID-Blocked)"])
+        UC09(["UC-09: Draft Merchant Entitlements (Coupons & Vouchers)"])
+        UC10(["UC-10: External Transfer & Redemption Updates (Won't / Future)"])
+        UC11(["UC-11: Reconcile Late/Excess Payments & Refund Review"])
+        UC12(["UC-12: Community Hub, Vendor Follow & Savings Leaderboard"])
+    end
+
+    Visitor --> UC01
+    Visitor --> UC04
+    Visitor --> UC12
+
+    Buyer --> UC01
+    Buyer --> UC04
+    Buyer --> UC05
+    Buyer --> UC06
+    Buyer --> UC07
+    Buyer --> UC11
+    Buyer --> UC12
+
+    BizSeller --> UC01
+    BizSeller --> UC02
+    BizSeller --> UC03
+    BizSeller --> UC06
+    BizSeller --> UC08
+    BizSeller --> UC09
+
+    IndSeller --> UC01
+    IndSeller --> UC03
+    IndSeller --> UC06
+    IndSeller --> UC08
+    IndSeller --> UC09
+
+    Admin --> UC01
+    Admin --> UC03
+    Admin --> UC07
+    Admin --> UC08
+    Admin --> UC09
+    Admin --> UC11
+
+    UC05 --> SSL
+    UC05 --> PaySim
+    UC11 --> SSL
+    UC03 --> Issuers
+    UC06 --> Issuers
+    UC08 --> Issuers
+    UC10 --> Issuers
+
+    UC05 -.->|"«extend» late or excess funds"| UC11
+    UC07 -.->|"«extend» upheld report on paid order"| UC11
+    UC08 -.->|"«include» eligibility review desk"| UC03
+    UC06 -.->|"«include» immutable custody log"| UC03

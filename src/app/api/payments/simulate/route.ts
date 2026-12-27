@@ -1,0 +1,60 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { requireAuth } from "@/lib/auth";
+import { query } from "@/lib/db";
+import { handleApiError } from "@/lib/http";
+import { hydrateOrderDetail } from "@/lib/orders-query";
+import { runSimulatedPayment } from "@/lib/payment-simulator";
+import { simulatorPaymentSchema } from "@/lib/validators";
+
+/**
+ * POST /api/payments/simulate
+ * Deterministic Academic Payment Simulator exercising all 5 SRS FR-PAY outcomes
+ * through the identical ACID state machine used by SSLCOMMERZ Sandbox V4.
+ */
+export async function POST(req: NextRequest) {
+  try {
+    const authRes = await requireAuth(req, { csrf: true });
+    if (authRes.response) return authRes.response;
+
+    const body = await req.json();
+    const parsed = simulatorPaymentSchema.parse(body);
+
+    // Ensure caller owns the order or is admin
+    const ordCheck = await query<{ buyer_id: number }>(
+      `SELECT buyer_id FROM public.orders WHERE id = $1`,
+      [parsed.order_id]
+    );
+    const ord = ordCheck.rows[0];
+    if (!ord) {
+      return NextResponse.json({ error: "Order not found." }, { status: 404 });
+    }
+    if (ord.buyer_id !== authRes.auth.user.id && authRes.auth.user.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
+    const result = await runSimulatedPayment({
+      orderId: parsed.order_id,
+      scenario: parsed.scenario,
+      idempotencyKey: parsed.idempotency_key,
+      actorId: authRes.auth.user.id,
+    });
+
+    const order = await hydrateOrderDetail(parsed.order_id);
+    const nowRes = await query<{ now: string }>("SELECT NOW()::TEXT AS now");
+
+    return NextResponse.json({
+      order,
+      attempt: result.attempt,
+      disposition: result.disposition,
+      replayed: result.replayed,
+      refundReview: result.refundReview,
+      message: result.message,
+      serverNow: nowRes.rows[0]?.now ?? new Date().toISOString(),
+    });
+  } catch (err) {
+    if (err instanceof Error && !("code" in err)) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
+    return handleApiError(err);
+  }
+}

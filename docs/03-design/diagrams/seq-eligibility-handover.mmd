@@ -1,0 +1,60 @@
+%% LastCall SRS v0.2 — Sequence Diagram: Eligibility Review Desk & Authorised Handover
+%% Covers FR-EVENT-01..03, FR-BUS-01..03, FR-VERIFY-01..03, FR-LIST-03, FR-TRANS-03, FR-TCKT-02, FR-ORDER-07, FR-ORDER-14
+%% CSE 3412 SAD Lab (Section B, Fall 2026) — Team SAD-APJ
+sequenceDiagram
+    autonumber
+    actor Seller as Seller (Organizer / Operator / Reseller)
+    actor Admin as Admin Eligibility Reviewer
+    actor Buyer as Confirmed Buyer
+    participant App as Next.js App / API
+    participant DB as Supabase PostgreSQL 17
+    participant Priv as Supabase Private Storage
+    participant Issuer as Event / Bus Issuer Policy
+
+    Note over Seller,Issuer: Phase 1 — Entitlement Submission and Category Gate
+    alt Event Ticket or Intercity Bus Ticket (Live Must Categories)
+        Seller->>App: Submit Event or Bus fields + private PNR/ticket proof (CSRF)
+        App->>App: Validate fields, price > 0 < original, transfer_deadline <= event/departure
+        App->>Priv: Upload evidence to private-evidence bucket (NFR-PRIV-01)
+        App->>DB: Compute canonical_ref_hash and check uq_canonical_ref_active_or_sold
+        alt Duplicate Canonical Reference Active or Previously Transferred (FR-EVENT-03, FR-BUS-02)
+            DB-->>App: Unique constraint conflict
+            App-->>Seller: 409 Rejected — Duplicate canonical issuer reference
+        else Unique Reference and Valid Contract
+            App->>DB: INSERT listings (pending_review), sale_units (unavailable), detail row and private_evidence
+            App-->>Seller: Submission queued in Pending Review (private from catalogue)
+        end
+
+        Note over Admin,Issuer: Phase 2 — Admin Eligibility Review Desk (FR-VERIFY-01..03, FR-TRANS-03)
+        Admin->>App: Open Pending Queue item
+        App->>DB: Load private_evidence and canonical check (Admin RBAC verified)
+        App->>Priv: Generate short-lived signed URL for private evidence
+        Admin->>Issuer: Verify ownership, validity and operator/event transfer permission
+        alt Eligible and Transfer Permitted
+            Admin->>App: POST /api/admin/eligibility (decision=approved, method, expiry, reason)
+            App->>DB: BEGIN — INSERT eligibility_decisions (approved)
+            App->>DB: UPDATE listings (published) and sale_units (available) then COMMIT
+            App-->>Seller: Listing published in public catalogue
+        else Prohibited, Unknown Policy, Expired or Mismatched Evidence (FR-VERIFY-01, FR-TRANS-03)
+            Admin->>App: POST /api/admin/eligibility (decision=rejected, reason)
+            App->>DB: INSERT eligibility_decisions (rejected, reason) and UPDATE listings (rejected)
+            App-->>Seller: Listing rejected with recorded reason (never published)
+        end
+
+        Note over Seller,Buyer: Phase 3 — Authorised Fulfilment and Custody Transfer (After Confirmed Order)
+        Seller->>App: Confirm handover via approved method before transfer_deadline_at
+        App->>DB: Verify order=confirmed, actor authorised, no open_blocking exception_case, eligibility valid
+        alt Blocking Exception Open or Past Transfer Deadline or Wrong Method (FR-ORDER-08, FR-ORDER-14)
+            App-->>Seller: 403/409 Fulfilment blocked (past deadline -> Missed without auto-refund/restock)
+        else Timely Valid Authorised Handover (FR-EVENT-02, FR-BUS-03, FR-TCKT-02)
+            App->>DB: BEGIN — UPDATE orders (fulfilled, fulfilled_at, fulfilled_by)
+            App->>DB: INSERT ticket_ownership_history and order_events (confirmed -> fulfilled) then COMMIT
+            App-->>Buyer: Pass active in Digital Ticket Wallet (FR-WALLET-01), eligible for 1 photo review
+        end
+
+    else Bangladesh Railway Train Ticket Submission (Could — Draft-Only / Publication Blocked)
+        Seller->>App: Enter Train route, class and passenger restriction fields
+        App->>App: Enforce FR-LIST-03 and FR-TRANS-03 (BD Railway NID/Birth Reg non-transferable)
+        App->>DB: Save strictly as listing_status=draft in draft_entitlement_details
+        App-->>Seller: Saved as Draft-Only — Publication blocked (Bangladesh Railway NID compliance notice)
+    end

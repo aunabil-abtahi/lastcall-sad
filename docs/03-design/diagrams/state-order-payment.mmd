@@ -1,0 +1,94 @@
+%% LastCall SRS v0.2 — Coordinated State Machines
+%% Covers Listing, SaleUnit, Order/Fulfilment, and Payment/Refund Lifecycles
+%% CSE 3412 SAD Lab (Section B, Fall 2026) — Team SAD-APJ
+stateDiagram-v2
+    state "1. Listing Lifecycle" as ListingLifecycle {
+        state "Draft" as L_Draft
+        state "Pending Review" as L_PendingReview
+        state "Rejected" as L_Rejected
+        state "Published" as L_Published
+        state "Expired" as L_Expired
+        state "Withdrawn" as L_Withdrawn
+
+        [*] --> L_Draft : Create draft (Food / Event / Bus / Train-NID / Coupon / Voucher)
+        L_Draft --> L_Published : Valid Food lot published by Business Seller
+        L_Draft --> L_PendingReview : Event or Bus ticket submitted with evidence
+        L_PendingReview --> L_Published : Admin eligibility approval (FR-VERIFY-02)
+        L_PendingReview --> L_Rejected : Prohibited, unknown policy or invalid evidence
+        L_Rejected --> L_PendingReview : Revised submission with fresh evidence
+        L_Published --> L_Expired : Server time >= sales_cutoff_at
+        L_Published --> L_Withdrawn : Seller removal or Admin upholds report
+        L_PendingReview --> L_Withdrawn : Admin withdraws before publication
+        L_Draft --> L_Withdrawn : Seller discards draft
+        L_Expired --> [*]
+        L_Withdrawn --> [*]
+    }
+
+    state "2. SaleUnit Allocation Lifecycle" as SaleUnitLifecycle {
+        state "Unavailable" as U_Unavailable
+        state "Available" as U_Available
+        state "Held" as U_Held
+        state "Sold" as U_Sold
+
+        [*] --> U_Unavailable : Created under Draft / Pending Review
+        U_Unavailable --> U_Available : Listing Published and eligibility valid before cutoff
+        U_Available --> U_Held : Buyer acquires exclusive hold (FOR UPDATE)
+        U_Held --> U_Sold : Timely verified payment applied atomically (NO restock path)
+        U_Held --> U_Available : Unpaid hold declined or expired and unit still eligible
+        U_Held --> U_Unavailable : Listing withdrawn, invalidated or cutoff reached
+        U_Available --> U_Unavailable : Eligibility expired, cutoff passed or withdrawn
+        U_Sold --> [*] : Terminal allocation (FR-LIST-08 - never auto-restocked)
+    }
+
+    state "3. Order & Fulfilment Lifecycle" as OrderFulfilmentLifecycle {
+        state "Held" as O_Held
+        state "Declined" as O_Declined
+        state "Expired" as O_Expired
+        state "Voided" as O_Voided
+        state "Confirmed" as O_Confirmed
+        state "Fulfilled" as O_Fulfilled
+        state "Missed" as O_Missed
+        state "Cancelled" as O_Cancelled
+
+        [*] --> O_Held : Exclusive hold acquired with frozen dynamic BDT quote
+        O_Held --> O_Confirmed : Timely verified payment applied (before hold_expires_at)
+        O_Held --> O_Declined : Verified payment decline (terminal - new hold required)
+        O_Held --> O_Expired : Server time >= hold_expires_at (even if attempt pending)
+        O_Held --> O_Voided : Unit withdrawn or invalidated while unpaid
+        O_Confirmed --> O_Fulfilled : Authorised pickup/handover within window (no blocking case)
+        O_Confirmed --> O_Missed : Fulfilment deadline passed (incl. open blocking exception)
+        O_Confirmed --> O_Cancelled : Authorised cancellation decision (complete system)
+        O_Missed --> O_Cancelled : Authorised post-deadline cancellation (complete system)
+        O_Declined --> [*]
+        O_Expired --> [*]
+        O_Voided --> [*]
+        O_Fulfilled --> [*]
+        O_Missed --> [*]
+        O_Cancelled --> [*]
+    }
+
+    state "4. Payment Attempt & Refund Review Lifecycle" as PaymentRefundLifecycle {
+        state "Pending" as P_Pending
+        state "Failed (Declined)" as P_Failed
+        state "Expired (Local Unknown)" as P_Expired
+        state "Succeeded (Applied)" as P_Applied
+        state "Succeeded (Refund Review)" as P_RefundReview
+        state "Refund Pending" as R_Pending
+        state "Refunded" as R_Refunded
+        state "Refund Failed" as R_Failed
+
+        [*] --> P_Pending : Attempt initiated (SSLCOMMERZ Sandbox or Simulator)
+        P_Pending --> P_Applied : Verified timely success applied to Held order
+        P_Pending --> P_RefundReview : Verified late or excess success (no allocation change)
+        P_Pending --> P_Failed : Verified gateway/simulator decline
+        P_Pending --> P_Expired : Hold deadline reached while provider outcome unknown
+        P_Expired --> P_RefundReview : Late verified success arrives after local expiry
+        P_Expired --> P_Failed : Late verified decline recorded without altering Expired order
+        P_Applied --> P_RefundReview : Authorised refund approved against paid order
+        P_RefundReview --> R_Pending : Refund submitted to provider (complete system)
+        R_Pending --> R_Refunded : Provider confirms full refund
+        R_Pending --> R_Failed : Provider reports refund failure
+        P_Failed --> [*]
+        R_Refunded --> [*]
+        R_Failed --> [*]
+    }

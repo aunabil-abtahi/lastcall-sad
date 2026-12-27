@@ -1,0 +1,40 @@
+%% LastCall SRS v0.2 — Level 0 Context DFD
+%% CSE 3412 SAD Lab (Section B, Fall 2026) — Team SAD-APJ
+flowchart LR
+    Buyer["Buyer"]
+    BizSeller["Business Seller<br/>(Food Business / Event Organizer /<br/>Bus Operator)"]
+    IndSeller["Individual Seller<br/>(Ticket / Bus Reseller)"]
+    Admin["System Administrator<br/>(Eligibility Desk & Ops Center)"]
+    SSL["SSLCOMMERZ Sandbox V4<br/>(bKash / Nagad / Card Gateway)"]
+    PaySim["Academic Payment Simulator<br/>(Deterministic Edge-Case Harness)"]
+    Issuers["Event Organizers &<br/>Intercity Bus Operators<br/>(Issuer Policies, Rail NID Blocked)"]
+
+    SYS(("0.0<br/>LastCall Marketplace<br/>(Next.js + Supabase)"))
+
+    Buyer -->|"Account registration, login, search and filters"| SYS
+    Buyer -->|"Multi-unit food and ticket reservations, checkout"| SYS
+    Buyer -->|"Verified photo reviews, reports, community posts"| SYS
+    SYS -->|"Reservable catalogue, dynamic prices, under-60m alerts"| Buyer
+    SYS -->|"Hold timer, frozen BDT quote, order notices"| Buyer
+    SYS -->|"Digital Ticket Wallet, custody log, leaderboard"| Buyer
+
+    BizSeller -->|"KYC docs, multi-unit food lots, discount rules"| SYS
+    BizSeller -->|"Events, tickets, bus tickets, pickup/handover confirmation"| SYS
+    SYS -->|"KYC status, review decisions, BI analytics dashboard"| BizSeller
+
+    IndSeller -->|"Self-activated seller flag, event/bus submissions and private PNR"| SYS
+    IndSeller -->|"Train / coupon / voucher drafts (draft-only)"| SYS
+    SYS -->|"Eligibility decisions, Train NID block notice, order status"| IndSeller
+
+    Admin -->|"KYC and eligibility approvals/rejections with reasons"| SYS
+    Admin -->|"Fraud report actions, exception cases, refund reviews, Demo Studio"| SYS
+    SYS -->|"Pending review queues, private evidence, audit logs, KPIs"| Admin
+
+    SYS -->|"Payment init POST (frozen BDT minor units)"| SSL
+    SSL -->|"IPN webhook callback and server-to-server VALID response"| SYS
+
+    SYS -->|"Deterministic checkout scenario request"| PaySim
+    PaySim -->|"Timely Success / Decline / Expiry / Replay / Late Success"| SYS
+
+    Issuers -->|"Transfer permission policy, PNR/ticket validity and handover confirmation"| SYS
+    SYS -->|"Eligibility verification and authorised transfer record"| Issuers

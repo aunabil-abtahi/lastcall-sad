@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+@theme {
+  /* Core Canvas & Surface Palette — Dhaka Night-Market Editorial × Boarding-Pass Utility */
+  --color-alabaster: #FAF8F5;
+  --color-surface: #FFFFFF;
+  --color-linen: #F2EFE9;
+  --color-stone: #E5E0D6;
+
+  /* Trust Chrome — Deep Harbor Navy */
+  --color-navy: #162040;
+  --color-navy-elevated: #1E2954;
+
+  /* Semantic Urgency, Transit & Verification Accents */
+  --color-coral: #E6484D;
+  --color-coral-tint: #FDECEC;
+  --color-ochre: #C97A10;
+  --color-ochre-tint: #FEF6E6;
+  --color-emerald: #0B7A57;
+  --color-emerald-tint: #E9F7F1;
+
+  /* Typography Ink Hierarchy */
+  --color-ink: #111827;
+  --color-ink-secondary: #4B5563;
+  --color-ink-muted: #667085;
+
+  /* Font Families (wired via next/font/google in app/layout.tsx) */
+  --font-display: var(--font-bricolage-grotesque), "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plus-jakarta-sans), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: light;
+  background-color: #FAF8F5;
+  color: #111827;
+}
+
+html,
+body {
+  background-color: var(--color-alabaster);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp accessible focus ring — NFR-ACC-01 */
+:focus-visible {
+  outline: 2px solid #162040;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Authentic physical boarding-pass tear perforation line & side punch notches */
+.ticket-perforation {
+  position: relative;
+  border-top: 2px dashed var(--color-stone);
+}
+
+.ticket-perforation::before,
+.ticket-perforation::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background-color: var(--color-alabaster);
+  border: 1px solid var(--color-stone);
+}
+
+.ticket-perforation::before {
+  left: -11px;
+}
+
+.ticket-perforation::after {
+  right: -11px;
+}
+
+/* Variant when ticket card sits on a white surface container */
+.ticket-perforation-surface::before,
+.ticket-perforation-surface::after {
+  background-color: var(--color-surface);
+}
+
+/* Subtle horizontal scrollbar hiding for category filter strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

@@ -1,0 +1,76 @@
+%% LastCall SRS v0.2 — Sequence Diagram: Atomic Reservation & Dual-Mode Payment Reconciliation
+%% Covers FR-ORDER-01..05, FR-ORDER-09, FR-ORDER-11, FR-ORDER-13, FR-PAY-01..08, FR-PAY-12, FR-PAY-14, FR-PRICE-03
+%% CSE 3412 SAD Lab (Section B, Fall 2026) — Team SAD-APJ
+sequenceDiagram
+    autonumber
+    actor Buyer
+    participant App as Next.js App / API
+    participant DB as Supabase PostgreSQL 17
+    participant SSL as SSLCOMMERZ Sandbox V4
+    participant Sim as Academic Payment Simulator
+
+    Note over Buyer,DB: Phase 1 — Atomic Multi-Unit Food or Single-Unit Ticket Reservation
+    Buyer->>App: POST /api/reservations (listingId, quantity, CSRF token)
+    App->>DB: BEGIN TRANSACTION
+    App->>DB: SELECT sale_units FOR UPDATE (available, before sales_cutoff_at)
+    alt Insufficient Available Units or Self-Reservation or Past Cutoff
+        App->>DB: ROLLBACK
+        App-->>Buyer: 409 Conflict / Unavailable (FR-ORDER-01, FR-ORDER-05, FR-LIST-02)
+    else Units Available (1..N for Food, 1 for Event/Bus)
+        App->>App: Compute dynamic time-decay price (FR-PRICE-02) and freeze quote (FR-ORDER-04)
+        App->>App: hold_expires_at = MIN(server_now + config_hold, sales_cutoff_at)
+        App->>DB: INSERT orders (held), order_units and UPDATE sale_units (held, active_hold_order_id)
+        App->>DB: INSERT order_events (none -> held)
+        App->>DB: COMMIT
+        App-->>Buyer: 201 Created — Checkout with countdown and frozen BDT quote
+    end
+
+    Note over Buyer,Sim: Phase 2 — Dual-Mode Checkout Initiation (FR-PAY-03, FR-PAY-05, FR-PAY-14)
+    Buyer->>App: POST /api/checkout (orderId, mode, idempotencyKey, CSRF token)
+    App->>DB: Check order_status = held AND server_now before hold_expires_at AND unique idempotencyKey
+    alt Primary Gateway: SSLCOMMERZ Sandbox V4
+        App->>DB: INSERT payment_attempts (provider=sslcommerz_sandbox, status=pending)
+        App->>SSL: POST /gwprocess/v4/api.php (frozen BDT amount, tran_id, callbacks)
+        SSL-->>App: Return GatewayPageURL
+        App-->>Buyer: Redirect to SSLCOMMERZ Sandbox (bKash / Nagad / Card)
+        Buyer->>SSL: Authorize or Decline Sandbox Payment
+        SSL->>App: POST /api/payments/sslcommerz/ipn (IPN webhook)
+        App->>SSL: GET /validator/api/validationserverAPI.php (server-to-server verification)
+        SSL-->>App: Verified outcome (status, amount, currency=BDT, val_id)
+    else Secondary Harness: Academic Payment Simulator
+        App->>DB: INSERT payment_attempts (provider=simulator, status=pending)
+        App->>Sim: Dispatch deterministic scenario (Timely / Decline / Expiry / Replay / Late)
+        Sim-->>App: Signed simulated outcome matching identical server contract
+    end
+
+    Note over App,DB: Phase 3 — Server-Side Outcome Evaluation and Reconciliation (Server Transaction Time)
+    App->>DB: BEGIN TRANSACTION (LOCK order, sale_units, payment_attempt FOR UPDATE)
+    alt Webhook Replay of Already Processed Outcome (FR-PAY-04)
+        App->>DB: Match existing verified payment_attempt disposition
+        App->>DB: COMMIT
+        App-->>Buyer: Return previously recorded disposition (ignored_replay, zero double allocation)
+    else Timely Verified Success (Held, before hold_expires_at, eligible) (FR-PAY-01)
+        App->>DB: UPDATE payment_attempts (succeeded, applied) and UPDATE orders (confirmed)
+        App->>DB: UPDATE sale_units (sold, sold_order_id, active_hold_order_id=NULL)
+        Note right of DB: Ticket custody transfer (ticket_ownership_history) is recorded upon authorised handover (Fulfilled) in seq-eligibility-handover.mmd
+        App->>DB: INSERT order_events (held -> confirmed) and notifications (Buyer confirmed)
+        App->>DB: COMMIT
+        App-->>Buyer: 200 OK — Order Confirmed (awaiting pickup or authorised handover)
+    else Verified Decline while Held (FR-PAY-02, FR-PAY-12, FR-ORDER-09)
+        App->>DB: UPDATE payment_attempts (failed) and UPDATE orders (declined — terminal)
+        App->>DB: Release eligible sale_units (held -> available, active_hold_order_id=NULL)
+        App->>DB: INSERT order_events (held -> declined)
+        App->>DB: COMMIT
+        App-->>Buyer: Order Declined — stock released, new reservation required to retry
+    else Hold Expiry with Unknown Provider Outcome (FR-ORDER-03, FR-ORDER-13)
+        App->>DB: UPDATE orders (expired) and UPDATE payment_attempts (expired)
+        App->>DB: Release eligible sale_units (held -> available) and INSERT order_events (held -> expired)
+        App->>DB: COMMIT
+        App-->>Buyer: Hold Expired — stock released for other buyers
+    else Late or Excess Verified Success (At/After Expiry or Already Closed/Confirmed) (FR-PAY-08)
+        App->>DB: UPDATE payment_attempts (succeeded, application_disposition=refund_review)
+        App->>DB: INSERT refund_reviews (pending_review, amount_minor, reason)
+        App->>DB: INSERT order_events (late_or_excess_funds -> refund_review)
+        App->>DB: COMMIT (Order state and unit allocation UNCHANGED)
+        App-->>Buyer: Payment recorded for Refund Review without altering allocation
+    end

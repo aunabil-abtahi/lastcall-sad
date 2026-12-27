@@ -1,0 +1,279 @@
+%% LastCall SRS v0.2 — Design Class Diagram (Next.js App Router + Supabase PostgreSQL 17)
+%% CSE 3412 SAD Lab (Section B, Fall 2026) — Team SAD-APJ
+classDiagram
+    class Location {
+        +bigint id
+        +string city
+        +string area
+        +string addressLine
+    }
+
+    class User {
+        +bigint id
+        +string fullName
+        +string email
+        +string phone
+        +string passwordHash
+        +string role
+        +boolean canSellIndividual
+        +string accountStatus
+        +register()
+        +signIn()
+        +activateIndividualSelling()
+    }
+
+    class Session {
+        +bigint id
+        +string tokenHash
+        +string csrfToken
+        +timestamptz lastActiveAt
+        +timestamptz expiresAt
+        +timestamptz absoluteExpiresAt
+        +timestamptz revokedAt
+        +validateCsrf(token) boolean
+        +revoke()
+    }
+
+    class SellerProfile {
+        +bigint id
+        +string sellerType
+        +string businessName
+        +string verificationDocumentPath
+        +string verificationStatus
+        +string rejectionReason
+        +submitKyc()
+        +approve(adminId)
+        +reject(adminId, reason)
+    }
+
+    class Event {
+        +bigint id
+        +string eventName
+        +string venueName
+        +timestamptz eventStartAt
+        +string eventStatus
+    }
+
+    class Listing {
+        +bigint id
+        +string category
+        +string title
+        +string description
+        +bigint originalPriceMinor
+        +bigint salePriceMinor
+        +string currency
+        +timestamptz salesCutoffAt
+        +string listingStatus
+        +boolean isDemo
+        +computeEffectivePriceMinor(now) bigint
+        +countAvailableUnits(now) int
+        +withdraw(adminId)
+    }
+
+    class SaleUnit {
+        +bigint id
+        +string unitLabel
+        +string unitStatus
+        +timestamptz fulfilmentDeadlineAt
+        +timestamptz eligibilityExpiresAt
+        +string issuerSlug
+        +string canonicalRefHash
+        +bigint activeHoldOrderId
+        +bigint soldOrderId
+        +bigint currentOwnerId
+        +acquireExclusiveHold(orderId)
+        +releaseHold()
+        +markSold(orderId, buyerId)
+    }
+
+    class DiscountRule {
+        +bigint id
+        +int thresholdMinutes
+        +decimal discountPercent
+    }
+
+    class FoodOfferDetail {
+        +bigint listingId
+        +string foodCategory
+        +int portionsPerUnit
+        +timestamptz pickupStartAt
+        +timestamptz pickupEndAt
+        +timestamptz suitabilityLimitAt
+        +string pickupAddress
+    }
+
+    class EventTicketDetail {
+        +bigint saleUnitId
+        +string issuerName
+        +string eventName
+        +string venueName
+        +timestamptz eventStartAt
+        +string seatOrTier
+        +timestamptz transferDeadlineAt
+        +string permittedHandoverMethod
+        -string ticketCodePrivate
+    }
+
+    class BusTicketDetail {
+        +bigint saleUnitId
+        +string operatorName
+        +string coachNumber
+        +string originCity
+        +string destinationCity
+        +string boardingPoint
+        +timestamptz departureAt
+        +string coachClass
+        +string seatNumber
+        +timestamptz transferDeadlineAt
+        +string permittedHandoverMethod
+        -string bookingPnrPrivate
+    }
+
+    class DraftEntitlementDetail {
+        +bigint listingId
+        +string entitlementKind
+        +jsonb payloadJson
+        +string complianceNote
+    }
+
+    class EligibilityDecision {
+        +bigint id
+        +string decision
+        +string issuerSource
+        +string observedStatus
+        +string permittedHandoverMethod
+        +timestamptz eligibilityExpiresAt
+        +string reason
+        +timestamptz decidedAt
+    }
+
+    class PrivateEvidence {
+        +bigint id
+        +string evidenceType
+        +string storagePath
+        +string summaryNote
+        +timestamptz createdAt
+    }
+
+    class Order {
+        +bigint id
+        +int quantity
+        +bigint quotedAmountMinor
+        +string currency
+        +string orderStatus
+        +timestamptz holdExpiresAt
+        +timestamptz fulfilmentDeadlineAt
+        +timestamptz fulfilledAt
+        +string fulfilmentMethod
+        +confirmAtomically()
+        +declineTerminally()
+        +expireHold()
+        +markFulfilled(actorId)
+        +markMissed()
+    }
+
+    class OrderUnit {
+        +bigint orderId
+        +bigint saleUnitId
+        +bigint unitPriceMinor
+    }
+
+    class PaymentAttempt {
+        +bigint id
+        +string provider
+        +string idempotencyKey
+        +string transactionReference
+        +bigint amountMinor
+        +string currency
+        +string attemptStatus
+        +string applicationDisposition
+        +jsonb gatewayPayload
+        +timestamptz verifiedAt
+        +verifyAndApply(now)
+    }
+
+    class RefundReview {
+        +bigint id
+        +bigint amountMinor
+        +string currency
+        +string reason
+        +string reviewStatus
+        +string resolutionNote
+    }
+
+    class OrderEvent {
+        +bigint id
+        +string actorType
+        +string fromStatus
+        +string toStatus
+        +string eventType
+        +string note
+        +jsonb metadata
+        +timestamptz createdAt
+    }
+
+    class TicketOwnershipHistory {
+        +bigint id
+        +bigint fromUserId
+        +bigint toUserId
+        +string transferMethod
+        +timestamptz transferredAt
+    }
+
+    class ExceptionCase {
+        +bigint id
+        +string caseStatus
+        +string reason
+        +string resolutionNote
+        +blocksFulfilment() boolean
+    }
+
+    class Report {
+        +bigint id
+        +string reportReason
+        +string reportStatus
+        +string resolutionNote
+    }
+
+    class Review {
+        +bigint id
+        +smallint rating
+        +string reviewText
+        +string reviewImageUrl
+    }
+
+    class CommunityPost {
+        +bigint id
+        +string topic
+        +string title
+        +string content
+        +boolean isEdited
+    }
+
+    Location "1" <-- "0..*" User : resides in
+    Location "1" <-- "0..*" Listing : located at
+    Location "1" <-- "0..*" Event : hosted at
+    User "1" --> "0..*" Session : authenticates
+    User "1" --> "0..1" SellerProfile : applies for KYC
+    User "1" --> "0..*" Event : organizes
+    User "1" --> "0..*" Listing : sells
+    User "1" --> "0..*" Order : buys
+    User "1" --> "0..*" CommunityPost : authors
+    Listing "1" *-- "1..*" SaleUnit : groups
+    Listing "1" *-- "0..*" DiscountRule : time-decay tiers
+    Listing "1" --> "0..1" FoodOfferDetail : food terms
+    Listing "1" --> "0..1" DraftEntitlementDetail : draft-only payload
+    SaleUnit "1" --> "0..1" EventTicketDetail : event terms
+    Event "0..1" <-- "0..*" EventTicketDetail : issued for
+    SaleUnit "1" --> "0..1" BusTicketDetail : bus terms
+    SaleUnit "1" --> "0..*" EligibilityDecision : reviewed by
+    SaleUnit "1" --> "0..*" PrivateEvidence : secured by
+    SaleUnit "1" --> "0..*" TicketOwnershipHistory : custody chain
+    Order "1" *-- "1..*" OrderUnit : locks
+    SaleUnit "1" <-- "0..*" OrderUnit : allocated via
+    Order "1" --> "0..*" PaymentAttempt : paid via
+    PaymentAttempt "1" --> "0..1" RefundReview : unapplied funds
+    Order "1" --> "1..*" OrderEvent : audited by
+    Order "1" --> "0..*" ExceptionCase : blocked by
+    Report "0..1" --> "0..*" ExceptionCase : opens
+    Order "1" --> "0..1" Review : rated by
