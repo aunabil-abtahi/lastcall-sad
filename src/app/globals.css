@@ -13,20 +13,22 @@
 
   /* Semantic Urgency, Transit & Verification Accents */
   --color-coral: #E6484D;
+  --color-coral-ink: #B9282E;
   --color-coral-tint: #FDECEC;
   --color-ochre: #C97A10;
+  --color-ochre-ink: #8A5106;
   --color-ochre-tint: #FEF6E6;
   --color-emerald: #0B7A57;
   --color-emerald-tint: #E9F7F1;
 
   /* Typography Ink Hierarchy */
-  --color-ink: #111827;
-  --color-ink-secondary: #4B5563;
-  --color-ink-muted: #667085;
+  --color-ink: #162040;
+  --color-ink-secondary: #4B5568;
+  --color-ink-muted: #646B7A;
 
   /* Font Families (wired via next/font/google in app/layout.tsx) */
-  --font-display: var(--font-bricolage-grotesque), "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-plus-jakarta-sans), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage-grotesque), "Bricolage Grotesque", var(--font-noto-sans-bengali), "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plus-jakarta-sans), "Plus Jakarta Sans", var(--font-noto-sans-bengali), "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 

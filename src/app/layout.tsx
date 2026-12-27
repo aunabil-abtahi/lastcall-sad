@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import {
   Bricolage_Grotesque,
   JetBrains_Mono,
+  Noto_Sans_Bengali,
   Plus_Jakarta_Sans,
 } from "next/font/google";
 import "./globals.css";
@@ -30,6 +31,13 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+const notoSansBengali = Noto_Sans_Bengali({
+  subsets: ["bengali"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-noto-sans-bengali",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "LastCall — Dhaka Surplus Food Rescue & Verified Ticket Marketplace",
   description:
@@ -50,7 +58,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${bricolage.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
+      className={`${bricolage.variable} ${plusJakarta.variable} ${jetbrainsMono.variable} ${notoSansBengali.variable}`}
     >
       <body className="flex min-h-screen flex-col bg-[#FAF8F5] text-[#111827] antialiased">
         <AuthProvider>
