@@ -83,6 +83,15 @@ async function handleCallback(req: NextRequest) {
     const appUrl = (process.env.APP_URL?.trim() || req.nextUrl.origin).replace(/\/+$/, "");
 
     if (statusHint === "fail" || statusHint === "failed" || statusHint === "cancel" || statusHint === "cancelled") {
+      if (req.method !== "POST") {
+        return NextResponse.json(
+          {
+            error: "Method Not Allowed: fail/cancel payment state mutations require POST.",
+            code: "METHOD_NOT_ALLOWED",
+          },
+          { status: 405 }
+        );
+      }
       const settled = await withTransaction((client) =>
         settlePaymentInTransaction(client, {
           orderId: resolvedOrderId,
@@ -150,12 +159,12 @@ async function handleCallback(req: NextRequest) {
       return NextResponse.json({ ok: true, ...settled });
     }
 
+    if (settled.disposition === "applied" || settled.orderStatus === "confirmed" || settled.orderStatus === "fulfilled") {
+      return NextResponse.redirect(`${appUrl}/orders/${resolvedOrderId}/success`);
+    }
+
     const redirectFlag =
-      settled.disposition === "applied"
-        ? "confirmed"
-        : settled.disposition === "refund_review"
-          ? "refund_review"
-          : "replayed";
+      settled.disposition === "refund_review" ? "refund_review" : "replayed";
     return NextResponse.redirect(
       `${appUrl}/checkout/${resolvedOrderId}?payment=${redirectFlag}`
     );

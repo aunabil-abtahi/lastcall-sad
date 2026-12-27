@@ -3,7 +3,6 @@ import { canUserSellCategory, getAuthContext, requireAuth } from "@/lib/auth";
 import { query, withTransaction } from "@/lib/db";
 import { handleApiError, parsePositiveIntId } from "@/lib/http";
 import { hydratePublicListings } from "@/lib/listings-query";
-import { runMaintenanceSweep } from "@/lib/maintenance";
 import type { ListingCategory, Review } from "@/lib/types";
 
 export async function GET(
@@ -15,12 +14,6 @@ export async function GET(
     const listingId = parsePositiveIntId(rawId);
     if (!listingId) {
       return NextResponse.json({ error: "Invalid listing ID." }, { status: 400 });
-    }
-
-    try {
-      await runMaintenanceSweep();
-    } catch {
-      // Non-fatal
     }
 
     const auth = await getAuthContext(req);

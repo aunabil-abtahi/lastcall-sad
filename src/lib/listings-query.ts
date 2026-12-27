@@ -91,11 +91,13 @@ export async function hydratePublicListings(
     LEFT JOIN (
       SELECT seller_id, ROUND(AVG(rating)::NUMERIC, 1) AS avg_rating, COUNT(*)::INT AS review_count
       FROM public.reviews
+      WHERE seller_id IN (SELECT seller_id FROM public.listings WHERE id = ANY($1::BIGINT[]))
       GROUP BY seller_id
     ) rev ON rev.seller_id = l.seller_id
     LEFT JOIN (
       SELECT seller_id, COUNT(*)::INT AS follower_count
       FROM public.followed_sellers
+      WHERE seller_id IN (SELECT seller_id FROM public.listings WHERE id = ANY($1::BIGINT[]))
       GROUP BY seller_id
     ) fol ON fol.seller_id = l.seller_id
     WHERE l.id = ANY($1::BIGINT[])

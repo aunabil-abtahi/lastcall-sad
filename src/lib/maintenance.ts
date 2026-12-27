@@ -163,6 +163,9 @@ export async function runMaintenanceSweepInClient(
   };
 }
 
+const OPPORTUNISTIC_SWEEP_COOLDOWN_MS = 60_000;
+let lastOpportunisticSweepMs = 0;
+
 export async function runMaintenanceSweep(
   client?: PoolClient,
   actorId?: number | null
@@ -171,4 +174,16 @@ export async function runMaintenanceSweep(
     return runMaintenanceSweepInClient(client);
   }
   return withTransaction((tx) => runMaintenanceSweepInClient(tx), { actorId });
+}
+
+export async function runOpportunisticMaintenanceSweep(
+  client?: PoolClient,
+  actorId?: number | null
+): Promise<MaintenanceSweepResult | null> {
+  const now = Date.now();
+  if (now - lastOpportunisticSweepMs < OPPORTUNISTIC_SWEEP_COOLDOWN_MS) {
+    return null;
+  }
+  lastOpportunisticSweepMs = now;
+  return runMaintenanceSweep(client, actorId);
 }

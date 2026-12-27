@@ -7,17 +7,16 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   Clock,
   CreditCard,
   FlaskConical,
   Lock,
   RefreshCw,
   ShieldCheck,
-  Smartphone,
   Terminal,
   Ticket,
   XCircle,
-  Zap,
 } from "lucide-react";
 import type { Order, PaymentAttempt, RefundReview, SimulatorScenario } from "@/lib/types";
 import { calcTimeRemaining, formatBDT, formatBDTExact, formatDhakaTime } from "@/lib/format";
@@ -40,13 +39,6 @@ interface SslInitResponse {
   sandboxConfigured: boolean;
   fallbackHint?: string;
 }
-
-const SSL_RAILS = [
-  { id: "bkash", label: "bKash Sandbox", sub: "MFS Wallet", Icon: Smartphone },
-  { id: "nagad", label: "Nagad Sandbox", sub: "MFS Wallet", Icon: Smartphone },
-  { id: "rocket", label: "Rocket", sub: "DBBL MFS", Icon: Zap },
-  { id: "visa_mastercard", label: "Visa / Mastercard", sub: "Test Cards", Icon: CreditCard },
-] as const;
 
 const SIMULATOR_SCENARIOS: {
   id: SimulatorScenario;
@@ -96,7 +88,7 @@ function CheckoutDualModeContent() {
   const params = useParams<{ orderId: string }>();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { authenticated, loading: authLoading, apiFetch } = useAuth();
+  const { user, authenticated, loading: authLoading, apiFetch } = useAuth();
 
   const [order, setOrder] = useState<Order | null>(null);
   const [serverNow, setServerNow] = useState<string | null>(null);
@@ -108,11 +100,14 @@ function CheckoutDualModeContent() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<{ title: string; message: string } | null>(null);
 
-  const [selectedRail, setSelectedRail] = useState<string>("bkash");
   const [sslLoading, setSslLoading] = useState(false);
+  const [simDrawerOpen, setSimDrawerOpen] = useState(false);
   const [simLoading, setSimLoading] = useState<SimulatorScenario | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
   const lastIdempotencyKeyRef = useRef<string | null>(null);
+
+  const showSimulator =
+    process.env.NEXT_PUBLIC_ENABLE_SIMULATOR === "true" || user?.role === "admin";
 
   const paymentCallbackStatus = searchParams.get("payment");
 
@@ -207,7 +202,6 @@ function CheckoutDualModeContent() {
         json: {
           order_id: order.id,
           idempotency_key: idempotencyKey,
-          channel: selectedRail,
         },
       });
       if (res.sandboxConfigured && res.gatewayUrl) {
@@ -448,37 +442,8 @@ function CheckoutDualModeContent() {
                 </span>
               </div>
               <p className="mt-1.5 text-sm text-[#4B5563]">
-                Pay using Bangladesh sandbox rails with IPN callback and server-to-server validation.
+                Pay securely on SSLCOMMERZ&apos;s hosted gateway (bKash, Nagad, Rocket, Visa/Mastercard) with server-to-server IPN validation.
               </p>
-
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {SSL_RAILS.map(({ id, label, sub, Icon }) => {
-                  const selected = selectedRail === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      disabled={!isHeld}
-                      onClick={() => setSelectedRail(id)}
-                      aria-pressed={selected}
-                      className={`flex flex-col items-start rounded-xl border p-3 text-left transition-all cursor-pointer disabled:opacity-50 ${
-                        selected
-                          ? "border-2 border-[#162040] bg-[#FAF8F5]"
-                          : "border-[#E5E0D6] bg-white hover:bg-[#FAF8F5]"
-                      }`}
-                    >
-                      <div className="flex w-full items-center justify-between">
-                        <Icon className="h-4 w-4 text-[#162040]" aria-hidden="true" />
-                        {selected && (
-                          <CheckCircle2 className="h-4 w-4 text-[#0B7A57]" aria-hidden="true" />
-                        )}
-                      </div>
-                      <span className="mt-2.5 text-xs font-bold text-[#162040]">{label}</span>
-                      <span className="text-[11px] text-[#667085]">{sub}</span>
-                    </button>
-                  );
-                })}
-              </div>
 
               <button
                 type="button"
@@ -489,129 +454,152 @@ function CheckoutDualModeContent() {
                 <span>
                   {sslLoading
                     ? "Connecting to SSLCOMMERZ Sandbox..."
-                    : `Continue to SSLCOMMERZ Sandbox — ${formatBDT(order.quoted_amount_minor)}`}
+                    : `Pay ${formatBDT(order.quoted_amount_minor)} via SSLCOMMERZ Sandbox`}
                 </span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </section>
 
-            {/* MODE 2: Academic Payment Simulator (SRS FR-PAY) */}
-            <section className="rounded-2xl border border-[#C97A10]/60 bg-white p-5 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <FlaskConical className="h-5 w-5 text-[#C97A10]" aria-hidden="true" />
-                  <h2 className="font-display text-lg font-bold text-[#162040]">
-                    Academic Payment Simulator
-                  </h2>
-                </div>
-                <span className="rounded-md border border-[#C97A10]/40 bg-[#FEF6E6] px-2.5 py-1 font-mono text-[11px] font-bold tracking-wider text-[#8A5106] uppercase">
-                  SRS DETERMINISTIC TEST HARNESS
-                </span>
-              </div>
-              <p className="mt-1.5 text-sm text-[#4B5563]">
-                Exercise all 5 repeatable SRS payment &amp; reconciliation edge cases directly through
-                the authoritative server state machine (FR-PAY-01..14).
-              </p>
+            {/* MODE 2: Collapsed-by-default Academic SRS Simulator & Audit Trace */}
+            {showSimulator && (
+              <section className="rounded-2xl border border-[#C97A10]/60 bg-white overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={simDrawerOpen}
+                  onClick={() => setSimDrawerOpen((prev) => !prev)}
+                  className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[#FAF8F5] sm:px-6 cursor-pointer"
+                >
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <FlaskConical className="h-5 w-5 text-[#C97A10]" aria-hidden="true" />
+                    <span className="font-display text-base font-bold text-[#162040]">
+                      Academic SRS Simulator &amp; Audit Trace
+                    </span>
+                    <span className="rounded-md border border-[#C97A10]/40 bg-[#FEF6E6] px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-[#8A5106] uppercase">
+                      SIMULATION MODE
+                    </span>
+                  </div>
+                  <ChevronDown
+                    className={`h-5 w-5 shrink-0 text-[#4B5568] transition-transform ${
+                      simDrawerOpen ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
 
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {SIMULATOR_SCENARIOS.map((sc, idx) => {
-                  const isRunning = simLoading === sc.id;
-                  // Allow Webhook Replay and Late Success even after order is closed/confirmed
-                  // so faculty demos can verify idempotency and D3 Refund Review directly!
-                  const disabled =
-                    simLoading !== null ||
-                    (!isHeld &&
-                      sc.id !== "webhook_replay" &&
-                      sc.id !== "late_success_refund_review");
-                  const Icon = sc.Icon;
-                  return (
-                    <button
-                      key={sc.id}
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => handleSimulate(sc.id)}
-                      className={`flex items-start justify-between gap-3 rounded-xl border bg-white p-3.5 text-left transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
-                        idx === SIMULATOR_SCENARIOS.length - 1 ? "sm:col-span-2" : ""
-                      } ${sc.accent}`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold">
-                          {isRunning ? `Running ${sc.title}...` : sc.title}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[#4B5563]">{sc.subtitle}</p>
+                {simDrawerOpen && (
+                  <div className="space-y-6 border-t border-[#E5E0D6] p-5 sm:p-6">
+                    <div>
+                      <p className="text-sm text-[#4B5563]">
+                        Exercise all 5 repeatable SRS payment &amp; reconciliation edge cases directly through
+                        the authoritative server state machine (FR-PAY-01..14).
+                      </p>
+
+                      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {SIMULATOR_SCENARIOS.map((sc, idx) => {
+                          const isRunning = simLoading === sc.id;
+                          const disabled =
+                            simLoading !== null ||
+                            (!isHeld &&
+                              sc.id !== "webhook_replay" &&
+                              sc.id !== "late_success_refund_review");
+                          const Icon = sc.Icon;
+                          return (
+                            <button
+                              key={sc.id}
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => handleSimulate(sc.id)}
+                              className={`flex items-start justify-between gap-3 rounded-xl border bg-white p-3.5 text-left transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+                                idx === SIMULATOR_SCENARIOS.length - 1 ? "sm:col-span-2" : ""
+                              } ${sc.accent}`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-bold">
+                                  {isRunning ? `Running ${sc.title}...` : sc.title}
+                                </p>
+                                <p className="mt-0.5 text-xs text-[#4B5563]">{sc.subtitle}</p>
+                              </div>
+                              <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            </button>
+                          );
+                        })}
                       </div>
-                      <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Live OrderEvent Audit Trace (NFR-AUD-01) */}
-            <section className="rounded-2xl border border-[#E5E0D6] bg-white p-5 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Terminal className="h-4 w-4 text-[#162040]" aria-hidden="true" />
-                  <h2 className="font-display text-base font-bold text-[#162040]">
-                    Live OrderEvent Audit Log (NFR-AUD-01)
-                  </h2>
-                </div>
-                <span className="font-mono text-[11px] font-semibold text-[#0B7A57] tabular-nums">
-                  SERVER SYNC · {serverNow ? formatDhakaTime(serverNow, { includeDate: false, includeSeconds: true }) : "+06:00"}
-                </span>
-              </div>
-
-              <div className="mt-4 space-y-2">
-                {(order.order_events ?? []).length === 0 ? (
-                  <p className="font-mono text-xs text-[#667085]">No events recorded yet.</p>
-                ) : (
-                  (order.order_events ?? []).map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="flex flex-col gap-1.5 rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                        <span className="text-[#667085] tabular-nums">
-                          {formatDhakaTime(ev.created_at, {
-                            includeDate: false,
-                            includeSeconds: true,
-                            includeZone: false,
-                          })}
-                        </span>
-                        <span className="font-bold text-[#162040] uppercase">
-                          {ev.from_status ? `${ev.from_status} → ${ev.to_status}` : ev.to_status}
-                        </span>
-                        <span className="text-[#4B5563]">({ev.event_type})</span>
-                      </div>
-                      <span className="w-fit rounded bg-[#F2EFE9] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#162040] uppercase">
-                        ACTOR: {ev.actor_type}
-                      </span>
                     </div>
-                  ))
+
+                    {/* Live OrderEvent Audit Trace (NFR-AUD-01) */}
+                    <div className="border-t border-[#E5E0D6] pt-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Terminal className="h-4 w-4 text-[#162040]" aria-hidden="true" />
+                          <h3 className="font-display text-sm font-bold text-[#162040]">
+                            Live OrderEvent Audit Log (NFR-AUD-01)
+                          </h3>
+                        </div>
+                        <span className="font-mono text-[11px] font-semibold text-[#0B7A57] tabular-nums">
+                          SERVER SYNC ·{" "}
+                          {serverNow
+                            ? formatDhakaTime(serverNow, { includeDate: false, includeSeconds: true })
+                            : "+06:00"}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 space-y-2">
+                        {(order.order_events ?? []).length === 0 ? (
+                          <p className="font-mono text-xs text-[#667085]">No events recorded yet.</p>
+                        ) : (
+                          (order.order_events ?? []).map((ev) => (
+                            <div
+                              key={ev.id}
+                              className="flex flex-col gap-1.5 rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                              <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                                <span className="text-[#667085] tabular-nums">
+                                  {formatDhakaTime(ev.created_at, {
+                                    includeDate: false,
+                                    includeSeconds: true,
+                                    includeZone: false,
+                                  })}
+                                </span>
+                                <span className="font-bold text-[#162040] uppercase">
+                                  {ev.from_status
+                                    ? `${ev.from_status} → ${ev.to_status}`
+                                    : ev.to_status}
+                                </span>
+                                <span className="text-[#4B5563]">({ev.event_type})</span>
+                              </div>
+                              <span className="w-fit rounded bg-[#F2EFE9] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#162040] uppercase">
+                                ACTOR: {ev.actor_type}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      {/* Refund Reviews recorded on this order (D3) */}
+                      {order.refund_reviews && order.refund_reviews.length > 0 && (
+                        <div className="mt-5 rounded-xl border border-[#C97A10]/45 bg-[#FEF6E6] p-4 space-y-2">
+                          <p className="text-xs font-bold text-[#8A5106] uppercase">
+                            Logged Refund Reviews (D3 Reconciliation)
+                          </p>
+                          {order.refund_reviews.map((rr) => (
+                            <div
+                              key={rr.id}
+                              className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#713F12]"
+                            >
+                              <span>
+                                <strong className="font-mono">RR-{rr.id}</strong> ·{" "}
+                                {formatBDTExact(rr.amount_minor)} — {rr.reason}
+                              </span>
+                              <StatusBadge status={rr.review_status} />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 )}
-              </div>
-
-              {/* Refund Reviews recorded on this order (D3) */}
-              {order.refund_reviews && order.refund_reviews.length > 0 && (
-                <div className="mt-5 rounded-xl border border-[#C97A10]/45 bg-[#FEF6E6] p-4 space-y-2">
-                  <p className="text-xs font-bold text-[#8A5106] uppercase">
-                    Logged Refund Reviews (D3 Reconciliation)
-                  </p>
-                  {order.refund_reviews.map((rr) => (
-                    <div
-                      key={rr.id}
-                      className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#713F12]"
-                    >
-                      <span>
-                        <strong className="font-mono">RR-{rr.id}</strong> ·{" "}
-                        {formatBDTExact(rr.amount_minor)} — {rr.reason}
-                      </span>
-                      <StatusBadge status={rr.review_status} />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
+              </section>
+            )}
           </div>
 
           {/* Right Sticky Sidebar: Frozen BDT Receipt */}

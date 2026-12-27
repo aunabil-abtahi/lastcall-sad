@@ -2,7 +2,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { handleApiError, parsePositiveIntId } from "@/lib/http";
-import { runMaintenanceSweep } from "@/lib/maintenance";
 import { hydrateOrderDetail } from "@/lib/orders-query";
 
 export async function GET(
@@ -17,12 +16,6 @@ export async function GET(
     const orderId = parsePositiveIntId(rawId);
     if (!orderId) {
       return NextResponse.json({ error: "Invalid order ID." }, { status: 400 });
-    }
-
-    try {
-      await runMaintenanceSweep();
-    } catch {
-      // Non-fatal
     }
 
     const order = await hydrateOrderDetail(orderId);

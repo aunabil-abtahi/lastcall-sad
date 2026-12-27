@@ -16,6 +16,19 @@ export async function POST(req: NextRequest) {
     const authRes = await requireAuth(req, { csrf: true });
     if (authRes.response) return authRes.response;
 
+    const simulatorEnabled =
+      process.env.ENABLE_PAYMENT_SIMULATOR === "true" ||
+      authRes.auth.user.role === "admin";
+    if (!simulatorEnabled) {
+      return NextResponse.json(
+        {
+          error: "Academic Payment Simulator is disabled on this environment.",
+          code: "SIMULATOR_DISABLED",
+        },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json();
     const parsed = simulatorPaymentSchema.parse(body);
 
@@ -52,8 +65,10 @@ export async function POST(req: NextRequest) {
       serverNow: nowRes.rows[0]?.now ?? new Date().toISOString(),
     });
   } catch (err) {
-    if (err instanceof Error && !("code" in err)) {
-      return NextResponse.json({ error: err.message }, { status: 409 });
+    if (err instanceof Error && !("code" in err) && !("httpStatus" in err)) {
+      return handleApiError(
+        Object.assign(err, { httpStatus: 409, code: "PAYMENT_SIMULATION_CONFLICT" })
+      );
     }
     return handleApiError(err);
   }

@@ -202,6 +202,7 @@ export async function revokeAllUserSessions(
 interface SessionUserRow {
   session_id: number;
   csrf_token: string;
+  last_active_at: string;
   id: number;
   full_name: string;
   email: string;
@@ -292,6 +293,7 @@ export async function getAuthContext(req?: NextRequest): Promise<AuthContext | n
     SELECT
       s.id AS session_id,
       s.csrf_token,
+      s.last_active_at,
       u.id, u.full_name, u.email, u.phone, u.profile_picture_url,
       u.role, u.can_sell_individual, u.location_id,
       u.terms_accepted, u.terms_version, u.terms_accepted_at,
@@ -320,16 +322,19 @@ export async function getAuthContext(req?: NextRequest): Promise<AuthContext | n
   const row = res.rows[0];
   if (!row) return null;
 
-  // Slide idle timeout capped at absolute_expires_at (NFR-SEC-08)
-  await query(
-    `
-    UPDATE public.sessions
-    SET last_active_at = NOW(),
-        expires_at = LEAST(NOW() + ($2::INT * INTERVAL '1 minute'), absolute_expires_at)
-    WHERE id = $1
-    `,
-    [row.session_id, cfg.session_idle_minutes]
-  );
+  // Slide idle timeout capped at absolute_expires_at (NFR-SEC-08), throttled to once per 60s
+  const lastActiveMs = Date.parse(row.last_active_at);
+  if (Number.isNaN(lastActiveMs) || Date.now() - lastActiveMs >= 60_000) {
+    await query(
+      `
+      UPDATE public.sessions
+      SET last_active_at = NOW(),
+          expires_at = LEAST(NOW() + ($2::INT * INTERVAL '1 minute'), absolute_expires_at)
+      WHERE id = $1
+      `,
+      [row.session_id, cfg.session_idle_minutes]
+    );
+  }
 
   return {
     user: mapSessionRowToUser(row),

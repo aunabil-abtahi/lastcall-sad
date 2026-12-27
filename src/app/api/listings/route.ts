@@ -3,7 +3,6 @@ import { canUserSellCategory, getAuthContext, requireAuth } from "@/lib/auth";
 import { query, withTransaction } from "@/lib/db";
 import { handleApiError } from "@/lib/http";
 import { hydratePublicListings } from "@/lib/listings-query";
-import { runMaintenanceSweep } from "@/lib/maintenance";
 import { validateDiscountRules } from "@/lib/pricing";
 import { uploadPrivateEvidence, uploadPublicMedia } from "@/lib/storage";
 import { createListingSchema, normalizeCanonicalRef } from "@/lib/validators";
@@ -14,13 +13,6 @@ import { createListingSchema, normalizeCanonicalRef } from "@/lib/validators";
  */
 export async function GET(req: NextRequest) {
   try {
-    // Opportunistic idempotent maintenance sweep so expired holds & listings stay current (FR-MAINT-01)
-    try {
-      await runMaintenanceSweep();
-    } catch {
-      // Non-fatal if concurrent sweep already running
-    }
-
     const sp = req.nextUrl.searchParams;
     const mine = sp.get("mine") === "true";
     const category = sp.get("category")?.trim() || "";
@@ -35,9 +27,6 @@ export async function GET(req: NextRequest) {
     const statusFilter = sp.get("status")?.trim() || "";
 
     const auth = await getAuthContext(req);
-    const nowRes = await query<{ now: string }>("SELECT NOW()::TEXT AS now");
-    const serverNow = nowRes.rows[0]?.now ?? new Date().toISOString();
-    const nowMs = new Date(serverNow).getTime();
 
     if (mine) {
       if (!auth) {
@@ -53,10 +42,12 @@ export async function GET(req: NextRequest) {
         params.push(category);
         conds.push(`l.category = $${params.length}`);
       }
-      const idRes = await query<{ id: number }>(
-        `SELECT l.id FROM public.listings l WHERE ${conds.join(" AND ")} ORDER BY l.created_at DESC LIMIT 200`,
+      const idRes = await query<{ id: number; server_now: string }>(
+        `SELECT l.id, NOW()::TEXT AS server_now FROM public.listings l WHERE ${conds.join(" AND ")} ORDER BY l.created_at DESC LIMIT 200`,
         params
       );
+      const serverNow = idRes.rows[0]?.server_now ?? new Date().toISOString();
+      const nowMs = new Date(serverNow).getTime();
       const listings = await hydratePublicListings(
         idRes.rows.map((r) => r.id),
         { currentUserId: auth.user.id, includeDraftDetails: true, nowMs }
@@ -95,21 +86,46 @@ export async function GET(req: NextRequest) {
     }
 
     const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-    const idRes = await query<{ listing_id: number }>(
-      `
-      SELECT vc.listing_id
-      FROM public.view_public_catalogue vc
-      ${whereSql}
-      ORDER BY vc.sales_cutoff_at ASC
-      LIMIT 150
-      `,
-      params
-    );
+    const [idRes, expRes] = await Promise.all([
+      query<{ listing_id: number; server_now: string }>(
+        `
+        SELECT vc.listing_id, NOW()::TEXT AS server_now
+        FROM public.view_public_catalogue vc
+        ${whereSql}
+        ORDER BY vc.sales_cutoff_at ASC
+        LIMIT 150
+        `,
+        params
+      ),
+      query<{ listing_id: number; server_now: string }>(
+        `
+        SELECT vc.listing_id, NOW()::TEXT AS server_now
+        FROM public.view_public_catalogue vc
+        WHERE vc.sales_cutoff_at <= NOW() + INTERVAL '60 minutes'
+        ORDER BY vc.sales_cutoff_at ASC
+        LIMIT 12
+        `
+      ),
+    ]);
 
-    let listings = await hydratePublicListings(
-      idRes.rows.map((r) => r.listing_id),
-      { currentUserId: auth?.user.id ?? null, includeDraftDetails: false, nowMs }
-    );
+    const serverNow =
+      idRes.rows[0]?.server_now ?? expRes.rows[0]?.server_now ?? new Date().toISOString();
+    const nowMs = new Date(serverNow).getTime();
+
+    const catalogueIds = idRes.rows.map((r) => r.listing_id);
+    const expiringIds = expRes.rows.map((r) => r.listing_id);
+    const unionIds = Array.from(new Set([...catalogueIds, ...expiringIds]));
+
+    const hydratedAll = await hydratePublicListings(unionIds, {
+      currentUserId: auth?.user.id ?? null,
+      includeDraftDetails: false,
+      nowMs,
+    });
+    const hydratedById = new Map(hydratedAll.map((item) => [item.id, item]));
+
+    let listings = catalogueIds
+      .map((id) => hydratedById.get(id))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
     // Apply dynamic effective-price filtering & sorting after time-decay evaluation (FR-PRICE-02, FR-SEARCH-03)
     if (minPrice !== null && Number.isFinite(minPrice)) {
@@ -140,20 +156,9 @@ export async function GET(req: NextRequest) {
         break;
     }
 
-    // Separate <60m Expiring Soon rail (FR-SEARCH-04)
-    const expRes = await query<{ listing_id: number }>(
-      `
-      SELECT vc.listing_id
-      FROM public.view_public_catalogue vc
-      WHERE vc.sales_cutoff_at <= NOW() + INTERVAL '60 minutes'
-      ORDER BY vc.sales_cutoff_at ASC
-      LIMIT 12
-      `
-    );
-    const expiringSoon = await hydratePublicListings(
-      expRes.rows.map((r) => r.listing_id),
-      { currentUserId: auth?.user.id ?? null, includeDraftDetails: false, nowMs }
-    );
+    const expiringSoon = expiringIds
+      .map((id) => hydratedById.get(id))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
     return NextResponse.json({ listings, expiringSoon, serverNow });
   } catch (err) {
