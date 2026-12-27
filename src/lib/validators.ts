@@ -88,6 +88,35 @@ const isoDateString = z
   .min(10, "Valid ISO timestamp required")
   .refine((v) => !Number.isNaN(new Date(v).getTime()), "Invalid date/time format");
 
+export const safeMediaUrlSchema = z
+  .string()
+  .trim()
+  .max(600)
+  .refine(
+    (v) =>
+      v === "" ||
+      (v.startsWith("/") && !v.startsWith("//")) ||
+      /^https?:\/\//i.test(v),
+    "Media URL must be a relative path starting with '/' or an http(s) URL."
+  )
+  .optional()
+  .nullable();
+
+export const safeEvidencePathSchema = z
+  .string()
+  .trim()
+  .min(3, "Private evidence upload or reference required")
+  .max(500)
+  .refine(
+    (v) =>
+      !v.includes("..") &&
+      !v.includes("\\") &&
+      !v.includes("\0") &&
+      !v.startsWith("/") &&
+      /^(entitlements|evidence|demo|seed)\/[a-zA-Z0-9._/-]+$/.test(v),
+    "Invalid private evidence storage path."
+  );
+
 export const registerSchema = z
   .object({
     full_name: z.string().trim().min(2, "Full name must be at least 2 characters").max(120),
@@ -186,7 +215,7 @@ export const createFoodListingSchema = z
     title: z.string().trim().min(3).max(180),
     description: z.string().trim().max(2500).optional().nullable(),
     location_id: z.coerce.number().int().positive(),
-    image_url: z.string().trim().max(600).optional().nullable(),
+    image_url: safeMediaUrlSchema,
     original_price_minor: z.coerce.number().int().positive(),
     sale_price_minor: z.coerce.number().int().positive(),
     sales_cutoff_at: isoDateString,
@@ -250,7 +279,7 @@ export const createEventTicketListingSchema = z
     title: z.string().trim().min(3).max(180),
     description: z.string().trim().max(2500).optional().nullable(),
     location_id: z.coerce.number().int().positive(),
-    image_url: z.string().trim().max(600).optional().nullable(),
+    image_url: safeMediaUrlSchema,
     original_price_minor: z.coerce.number().int().positive(),
     sale_price_minor: z.coerce.number().int().positive(),
     sales_cutoff_at: isoDateString,
@@ -264,7 +293,7 @@ export const createEventTicketListingSchema = z
     permitted_handover_method: z.string().trim().min(2).max(160),
     canonical_reference: z.string().trim().min(3, "Ticket reference / serial code required").max(160),
     evidence_type: z.string().trim().min(2).max(80).default("ticket_purchase_receipt"),
-    evidence_storage_path: z.string().trim().min(3, "Private evidence upload or reference required").max(500),
+    evidence_storage_path: safeEvidencePathSchema,
     evidence_summary_note: z.string().trim().max(600).optional().nullable(),
   })
   .superRefine((data, ctx) => {
@@ -308,7 +337,7 @@ export const createBusTicketListingSchema = z
     title: z.string().trim().min(3).max(180),
     description: z.string().trim().max(2500).optional().nullable(),
     location_id: z.coerce.number().int().positive(),
-    image_url: z.string().trim().max(600).optional().nullable(),
+    image_url: safeMediaUrlSchema,
     original_price_minor: z.coerce.number().int().positive(),
     sale_price_minor: z.coerce.number().int().positive(),
     sales_cutoff_at: isoDateString,
@@ -324,7 +353,7 @@ export const createBusTicketListingSchema = z
     permitted_handover_method: z.string().trim().min(2).max(160),
     canonical_reference: z.string().trim().min(3, "Operator PNR / booking reference required").max(160),
     evidence_type: z.string().trim().min(2).max(80).default("bus_pnr_booking_proof"),
-    evidence_storage_path: z.string().trim().min(3, "Private PNR evidence upload or reference required").max(500),
+    evidence_storage_path: safeEvidencePathSchema,
     evidence_summary_note: z.string().trim().max(600).optional().nullable(),
   })
   .superRefine((data, ctx) => {
@@ -423,7 +452,7 @@ export const fulfilOrderSchema = z.object({
 export const reviewOrderSchema = z.object({
   rating: z.coerce.number().int().min(1).max(5),
   review_text: z.string().trim().max(1500).optional().nullable(),
-  review_image_url: z.string().trim().max(600).optional().nullable(),
+  review_image_url: safeMediaUrlSchema,
 });
 
 export const simulatorPaymentSchema = z.object({
@@ -490,7 +519,7 @@ export const communityPostSchema = z.object({
   topic: z.enum(["food", "events", "bus", "general", "feedback"]).default("general"),
   title: z.string().trim().min(3).max(180),
   content: z.string().trim().min(3).max(5000),
-  image_url: z.string().trim().max(600).optional().nullable(),
+  image_url: safeMediaUrlSchema,
 });
 
 export const communityCommentSchema = z.object({

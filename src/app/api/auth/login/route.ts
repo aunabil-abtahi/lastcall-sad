@@ -30,14 +30,17 @@ interface UserLoginRow extends User {
   sp_updated_at: string | null;
 }
 
+const DUMMY_BCRYPT_HASH =
+  "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const parsed = loginSchema.parse(body);
     const ip = getClientIp(req);
 
-    // NFR-SEC-03: Rolling 5-minute / 5-failure sign-in throttle
-    const throttle = await checkLoginThrottle(parsed.email);
+    // NFR-SEC-03: Rolling 5-minute per-email & per-IP sign-in throttle
+    const throttle = await checkLoginThrottle(parsed.email, ip);
     if (throttle.throttled) {
       return NextResponse.json(
         {
@@ -76,6 +79,7 @@ export async function POST(req: NextRequest) {
 
     const row = res.rows[0];
     if (!row) {
+      await verifyPassword(parsed.password, DUMMY_BCRYPT_HASH);
       await recordLoginAttempt(parsed.email, ip, false);
       return NextResponse.json(
         { error: "Invalid email address or password.", code: "INVALID_CREDENTIALS" },

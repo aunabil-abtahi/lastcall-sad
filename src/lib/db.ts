@@ -26,7 +26,9 @@ export function isDatabaseConfigured(): boolean {
   return Boolean(url && url.length > 0);
 }
 
-function buildSslConfig(connectionString: string): boolean | { rejectUnauthorized: boolean } {
+function buildSslConfig(
+  connectionString: string
+): boolean | { rejectUnauthorized: boolean; ca?: string } {
   const lower = connectionString.toLowerCase();
   if (lower.includes("sslmode=disable")) return false;
   if (
@@ -36,8 +38,9 @@ function buildSslConfig(connectionString: string): boolean | { rejectUnauthorize
   ) {
     return lower.includes("sslmode=require") ? { rejectUnauthorized: false } : false;
   }
-  // Supabase & cloud PostgreSQL connections use TLS
-  return { rejectUnauthorized: false };
+  const ca = process.env.DATABASE_CA_CERT?.trim();
+  const rejectUnauthorized = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === "true";
+  return ca ? { rejectUnauthorized: true, ca } : { rejectUnauthorized };
 }
 
 export function getPool(): Pool {

@@ -66,9 +66,12 @@ export function clearSessionCookie(res: NextResponse): void {
 }
 
 /**
- * Checks rolling 5-minute failed sign-in throttle for an account identifier (NFR-SEC-03).
+ * Checks rolling 5-minute failed sign-in throttle for an account identifier AND optional IP (NFR-SEC-03).
  */
-export async function checkLoginThrottle(identifier: string): Promise<{
+export async function checkLoginThrottle(
+  identifier: string,
+  ipAddress?: string | null
+): Promise<{
   throttled: boolean;
   failures: number;
   maxFailures: number;
@@ -77,34 +80,59 @@ export async function checkLoginThrottle(identifier: string): Promise<{
 }> {
   const cfg = await getAppConfig();
   const normalized = identifier.toLowerCase().trim();
-  const res = await query<{ fail_count: number; oldest_attempt: string | null }>(
-    `
-    SELECT
-      COUNT(*)::INT AS fail_count,
-      MIN(attempted_at) AS oldest_attempt
-    FROM public.login_attempts
-    WHERE identifier = $1
-      AND succeeded = FALSE
-      AND attempted_at > NOW() - ($2::INT * INTERVAL '1 minute')
-    `,
-    [normalized, cfg.login_throttle_window_minutes]
-  );
+  const maxIpFailures = Math.max(cfg.login_throttle_max_failures * 3, 15);
 
-  const row = res.rows[0];
-  const failures = Number(row?.fail_count ?? 0);
-  const throttled = failures >= cfg.login_throttle_max_failures;
+  const [emailRes, ipRes] = await Promise.all([
+    query<{ fail_count: number; oldest_attempt: string | null }>(
+      `
+      SELECT
+        COUNT(*)::INT AS fail_count,
+        MIN(attempted_at) AS oldest_attempt
+      FROM public.login_attempts
+      WHERE identifier = $1
+        AND succeeded = FALSE
+        AND attempted_at > NOW() - ($2::INT * INTERVAL '1 minute')
+      `,
+      [normalized, cfg.login_throttle_window_minutes]
+    ),
+    ipAddress
+      ? query<{ fail_count: number; oldest_attempt: string | null }>(
+          `
+          SELECT
+            COUNT(*)::INT AS fail_count,
+            MIN(attempted_at) AS oldest_attempt
+          FROM public.login_attempts
+          WHERE ip_address = $1
+            AND succeeded = FALSE
+            AND attempted_at > NOW() - ($2::INT * INTERVAL '1 minute')
+          `,
+          [ipAddress, cfg.login_throttle_window_minutes]
+        )
+      : Promise.resolve({ rows: [{ fail_count: 0, oldest_attempt: null }] }),
+  ]);
+
+  const emailRow = emailRes.rows[0];
+  const emailFailures = Number(emailRow?.fail_count ?? 0);
+  const emailThrottled = emailFailures >= cfg.login_throttle_max_failures;
+
+  const ipRow = ipRes.rows[0];
+  const ipFailures = Number(ipRow?.fail_count ?? 0);
+  const ipThrottled = Boolean(ipAddress) && ipFailures >= maxIpFailures;
+
+  const throttled = emailThrottled || ipThrottled;
+  const activeOldest = emailThrottled ? emailRow?.oldest_attempt : ipRow?.oldest_attempt;
 
   let retryAfterSeconds = 0;
-  if (throttled && row?.oldest_attempt) {
+  if (throttled && activeOldest) {
     const windowEndsMs =
-      new Date(row.oldest_attempt).getTime() + cfg.login_throttle_window_minutes * 60_000;
+      new Date(activeOldest).getTime() + cfg.login_throttle_window_minutes * 60_000;
     retryAfterSeconds = Math.max(1, Math.ceil((windowEndsMs - Date.now()) / 1000));
   }
 
   return {
     throttled,
-    failures,
-    maxFailures: cfg.login_throttle_max_failures,
+    failures: emailThrottled ? emailFailures : ipFailures,
+    maxFailures: emailThrottled ? cfg.login_throttle_max_failures : maxIpFailures,
     windowMinutes: cfg.login_throttle_window_minutes,
     retryAfterSeconds,
   };

@@ -2,15 +2,49 @@ import crypto from "crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { validateUploadFile } from "./validators";
 
-const DEFAULT_SUPABASE_URL = "https://mpzoiijcsmocyksurcer.supabase.co";
-
 function getServiceClient(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || DEFAULT_SUPABASE_URL;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !serviceKey) return null;
   return createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+function verifyMagicBytes(buffer: Buffer, mimeType: string): boolean {
+  const mime = mimeType.toLowerCase().trim();
+  if (mime === "image/jpeg") {
+    return (
+      buffer.length >= 3 &&
+      buffer[0] === 0xff &&
+      buffer[1] === 0xd8 &&
+      buffer[2] === 0xff
+    );
+  }
+  if (mime === "image/png") {
+    return (
+      buffer.length >= 8 &&
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a
+    );
+  }
+  if (mime === "image/webp") {
+    return (
+      buffer.length >= 12 &&
+      buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buffer.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  if (mime === "application/pdf") {
+    return buffer.length >= 5 && buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+  }
+  return true;
 }
 
 function sanitizeFileName(name: string): string {
@@ -26,7 +60,13 @@ export async function uploadPublicMedia(params: {
 }): Promise<{ publicUrl: string; storagePath: string; uploadedToSupabase: boolean }> {
   const validation = validateUploadFile(params.mimeType, params.buffer.byteLength, "public-media");
   if (!validation.valid) {
-    throw new Error(validation.error);
+    throw Object.assign(new Error(validation.error), { httpStatus: 400 });
+  }
+  if (!verifyMagicBytes(params.buffer, params.mimeType)) {
+    throw Object.assign(
+      new Error("File content does not match the declared MIME type."),
+      { httpStatus: 400, code: "INVALID_FILE_SIGNATURE" }
+    );
   }
 
   const folder = params.folder ? params.folder.replace(/^\/+|\/+$/g, "") : "uploads";
@@ -73,7 +113,13 @@ export async function uploadPrivateEvidence(params: {
     "private-evidence"
   );
   if (!validation.valid) {
-    throw new Error(validation.error);
+    throw Object.assign(new Error(validation.error), { httpStatus: 400 });
+  }
+  if (!verifyMagicBytes(params.buffer, params.mimeType)) {
+    throw Object.assign(
+      new Error("Evidence file content does not match the declared MIME type."),
+      { httpStatus: 400, code: "INVALID_FILE_SIGNATURE" }
+    );
   }
 
   const folder = params.folder ? params.folder.replace(/^\/+|\/+$/g, "") : "evidence";

@@ -63,8 +63,27 @@ describeLiveDb("Atomic Concurrency & Single-Allocation Locking Suite (FR-ORDER-0
       await query(`DELETE FROM public.order_units WHERE order_id = $1`, [oid]).catch(() => {});
     }
     for (const lid of createdListingIds.reverse()) {
-      await query(`DELETE FROM public.orders WHERE listing_id = $1`, [lid]).catch(() => {});
-      await query(`DELETE FROM public.listings WHERE id = $1`, [lid]).catch(() => {});
+      await query(`DELETE FROM public.private_evidence WHERE listing_id = $1`, [lid]).catch(() => {});
+      await query(`DELETE FROM public.eligibility_decisions WHERE listing_id = $1`, [lid]).catch(() => {});
+      await query(
+        `DELETE FROM public.event_ticket_details WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = $1)`,
+        [lid]
+      ).catch(() => {});
+      await query(
+        `DELETE FROM public.bus_ticket_details WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = $1)`,
+        [lid]
+      ).catch(() => {});
+      await query(
+        `DELETE FROM public.ticket_ownership_history WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = $1)`,
+        [lid]
+      ).catch(() => {});
+      await query(
+        `DELETE FROM public.order_units WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = $1)`,
+        [lid]
+      ).catch(() => {});
+      await query(`DELETE FROM public.sale_units WHERE listing_id = $1`, [lid]);
+      await query(`DELETE FROM public.orders WHERE listing_id = $1`, [lid]);
+      await query(`DELETE FROM public.listings WHERE id = $1`, [lid]);
     }
   });
 

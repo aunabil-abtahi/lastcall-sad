@@ -140,14 +140,32 @@ export async function PATCH(
           [cur.id, cur.title, cur.content, cur.topic]
         );
 
-        const upd = await client.query<CommunityPost>(
+        await client.query(
           `
           UPDATE public.community_posts
           SET topic = $2, title = $3, content = $4, is_edited = TRUE
           WHERE id = $1
-          RETURNING *
           `,
           [cur.id, parsed.topic, parsed.title, parsed.content]
+        );
+
+        const upd = await client.query<CommunityPost>(
+          `
+          SELECT
+            p.id, p.author_id, u.full_name AS author_name, u.role AS author_role,
+            p.topic, p.title, p.content, p.image_url, p.is_edited,
+            p.created_at, p.updated_at,
+            (SELECT COUNT(*)::INT FROM public.community_likes cl WHERE cl.post_id = p.id) AS like_count,
+            (SELECT COUNT(*)::INT FROM public.community_comments cc WHERE cc.post_id = p.id) AS comment_count,
+            EXISTS (
+              SELECT 1 FROM public.community_likes cl WHERE cl.post_id = p.id AND cl.user_id = $2
+            ) AS liked_by_me
+          FROM public.community_posts p
+          JOIN public.users u ON u.id = p.author_id
+          WHERE p.id = $1
+          LIMIT 1
+          `,
+          [cur.id, authRes.auth.user.id]
         );
         return upd.rows[0];
       },

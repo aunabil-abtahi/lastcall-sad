@@ -34,10 +34,10 @@ export async function GET(
     const isOwnerOrAdmin =
       auth?.user.role === "admin" || auth?.user.id === listing.seller_id;
 
-    // Draft and Pending Review listings remain hidden from public visitors (FR-EVENT-01, FR-LIST-03)
+    // Draft, Pending Review, and Rejected listings remain hidden from public visitors (FR-EVENT-01, FR-LIST-03)
     if (
       !isOwnerOrAdmin &&
-      (listing.listing_status === "draft" || listing.listing_status === "pending_review")
+      ["draft", "pending_review", "rejected"].includes(listing.listing_status)
     ) {
       return NextResponse.json(
         { error: "This listing is not publicly available." },
@@ -126,6 +126,21 @@ export async function PATCH(
           code: "DRAFT_ONLY_CATEGORY",
         },
         { status: 400 }
+      );
+    }
+
+    // Prevent reverting submitted/published/withdrawn listings back to draft (prevents orphan holds/units)
+    if (
+      body.listing_status === "draft" &&
+      ["published", "pending_review", "withdrawn"].includes(row.listing_status)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Submitted or published listings cannot be reverted to draft; withdraw the listing instead.",
+          code: "INVALID_STATUS_TRANSITION",
+        },
+        { status: 409 }
       );
     }
 
