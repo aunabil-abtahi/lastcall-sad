@@ -9,6 +9,7 @@ import {
   Edit3,
   Flag,
   History,
+  ImagePlus,
   MessageSquare,
   Send,
   ShieldCheck,
@@ -49,11 +50,68 @@ export default function CommunityThreadDetailPage() {
 
   // Comment & reply state
   const [commentText, setCommentText] = useState("");
+  const [commentImageFile, setCommentImageFile] = useState<File | null>(null);
+  const [commentImagePreview, setCommentImagePreview] = useState<string | null>(null);
   const [replyToId, setReplyToId] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
+  const [replyImageFile, setReplyImageFile] = useState<File | null>(null);
+  const [replyImagePreview, setReplyImagePreview] = useState<string | null>(null);
   const [commenting, setCommenting] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (commentImagePreview) URL.revokeObjectURL(commentImagePreview);
+    };
+  }, [commentImagePreview]);
+
+  useEffect(() => {
+    return () => {
+      if (replyImagePreview) URL.revokeObjectURL(replyImagePreview);
+    };
+  }, [replyImagePreview]);
+
+  const clearCommentImage = () => {
+    if (commentImagePreview) URL.revokeObjectURL(commentImagePreview);
+    setCommentImageFile(null);
+    setCommentImagePreview(null);
+  };
+
+  const clearReplyImage = () => {
+    if (replyImagePreview) URL.revokeObjectURL(replyImagePreview);
+    setReplyImageFile(null);
+    setReplyImagePreview(null);
+  };
+
+  const validateAndPickImage = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    kind: "comment" | "reply"
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setCommentError("Please select a JPEG, PNG, or WebP image.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setCommentError("Image must be 5 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+    setCommentError(null);
+    const nextUrl = URL.createObjectURL(file);
+    if (kind === "comment") {
+      if (commentImagePreview) URL.revokeObjectURL(commentImagePreview);
+      setCommentImageFile(file);
+      setCommentImagePreview(nextUrl);
+    } else {
+      if (replyImagePreview) URL.revokeObjectURL(replyImagePreview);
+      setReplyImageFile(file);
+      setReplyImagePreview(nextUrl);
+    }
+  };
 
   const loadPost = useCallback(async () => {
     setError(null);
@@ -136,24 +194,38 @@ export default function CommunityThreadDetailPage() {
       return;
     }
     const text = (parentId ? replyText : commentText).trim();
+    const attachedFile = parentId ? replyImageFile : commentImageFile;
     if (text.length < 2) {
       setCommentError("Enter at least 2 characters for your comment.");
       return;
     }
     setCommenting(true);
     try {
-      await apiFetch(`/api/community/${post.id}/comments`, {
-        method: "POST",
-        json: {
-          content: text,
-          parent_id: parentId ?? undefined,
-        },
-      });
+      if (attachedFile) {
+        const fd = new FormData();
+        fd.append("content", text);
+        if (parentId) fd.append("parent_id", String(parentId));
+        fd.append("image_file", attachedFile);
+        await apiFetch(`/api/community/${post.id}/comments`, {
+          method: "POST",
+          body: fd,
+        });
+      } else {
+        await apiFetch(`/api/community/${post.id}/comments`, {
+          method: "POST",
+          json: {
+            content: text,
+            parent_id: parentId ?? undefined,
+          },
+        });
+      }
       if (parentId) {
         setReplyText("");
+        clearReplyImage();
         setReplyToId(null);
       } else {
         setCommentText("");
+        clearCommentImage();
       }
       await loadPost();
     } catch (err) {
@@ -390,7 +462,32 @@ export default function CommunityThreadDetailPage() {
             className="w-full rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#111827] focus:border-[#162040] focus:bg-white"
           />
           <InlineFieldError message={commentError} />
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label
+                htmlFor="comment-image"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-1.5 text-xs font-semibold text-[#162040] transition-colors hover:bg-[#F2EFE9] cursor-pointer"
+              >
+                <ImagePlus className="h-3.5 w-3.5 text-[#0B7A57]" aria-hidden="true" />
+                <span>{commentImageFile ? "Change photo" : "Add photo"}</span>
+              </label>
+              <input
+                id="comment-image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => validateAndPickImage(e, "comment")}
+                className="sr-only"
+              />
+              {commentImageFile && (
+                <button
+                  type="button"
+                  onClick={clearCommentImage}
+                  className="text-xs font-semibold text-[#B9282E] hover:underline cursor-pointer"
+                >
+                  Remove photo
+                </button>
+              )}
+            </div>
             <button
               type="button"
               disabled={commenting}
@@ -401,6 +498,16 @@ export default function CommunityThreadDetailPage() {
               <span>{commenting ? "Posting..." : "Post Comment"}</span>
             </button>
           </div>
+          {commentImagePreview && (
+            <div className="overflow-hidden rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={commentImagePreview}
+                alt="Comment attachment preview"
+                className="max-h-48 rounded-lg object-cover"
+              />
+            </div>
+          )}
         </div>
 
         <div className="space-y-4 border-t border-[#E5E0D6] pt-4">
@@ -439,24 +546,65 @@ export default function CommunityThreadDetailPage() {
                     </button>
                   </div>
                   <p className="mt-2 text-sm text-[#374151]">{comment.content}</p>
+                  {comment.image_url && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={comment.image_url}
+                      alt={`Attachment by ${comment.author_name}`}
+                      className="mt-2 max-h-64 rounded-lg border border-[#E5E0D6] object-cover"
+                    />
+                  )}
 
                   {replyToId === comment.id && (
-                    <div className="mt-3 flex gap-2">
-                      <input
-                        type="text"
-                        value={replyText}
-                        onChange={(e) => setReplyText(e.target.value)}
-                        placeholder={`Reply to ${comment.author_name}...`}
-                        className="flex-1 rounded-lg border border-[#E5E0D6] bg-white px-3 py-1.5 text-xs text-[#111827]"
-                      />
-                      <button
-                        type="button"
-                        disabled={commenting}
-                        onClick={() => handleSubmitComment(comment.id)}
-                        className="rounded-lg bg-[#162040] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E2954] cursor-pointer"
-                      >
-                        Send
-                      </button>
+                    <div className="mt-3 space-y-2">
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={replyText}
+                          onChange={(e) => setReplyText(e.target.value)}
+                          placeholder={`Reply to ${comment.author_name}...`}
+                          className="flex-1 rounded-lg border border-[#E5E0D6] bg-white px-3 py-1.5 text-xs text-[#111827]"
+                        />
+                        <label
+                          htmlFor={`reply-image-${comment.id}`}
+                          className="inline-flex items-center justify-center rounded-lg border border-[#E5E0D6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9] cursor-pointer"
+                          title="Attach photo"
+                        >
+                          <ImagePlus className="h-3.5 w-3.5 text-[#0B7A57]" aria-hidden="true" />
+                        </label>
+                        <input
+                          id={`reply-image-${comment.id}`}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={(e) => validateAndPickImage(e, "reply")}
+                          className="sr-only"
+                        />
+                        <button
+                          type="button"
+                          disabled={commenting}
+                          onClick={() => handleSubmitComment(comment.id)}
+                          className="rounded-lg bg-[#162040] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E2954] cursor-pointer"
+                        >
+                          Send
+                        </button>
+                      </div>
+                      {replyImagePreview && (
+                        <div className="flex items-start gap-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={replyImagePreview}
+                            alt="Reply attachment preview"
+                            className="max-h-32 rounded-lg border border-[#E5E0D6] object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={clearReplyImage}
+                            className="text-xs font-semibold text-[#B9282E] hover:underline cursor-pointer"
+                          >
+                            Remove photo
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -482,6 +630,14 @@ export default function CommunityThreadDetailPage() {
                           </span>
                         </div>
                         <p className="mt-1.5 text-sm text-[#374151]">{reply.content}</p>
+                        {reply.image_url && (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={reply.image_url}
+                            alt={`Attachment by ${reply.author_name}`}
+                            className="mt-2 max-h-64 rounded-lg border border-[#E5E0D6] object-cover"
+                          />
+                        )}
                       </div>
                     ))}
                   </div>

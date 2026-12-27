@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { handleApiError, parsePositiveIntId } from "@/lib/http";
+import { uploadPublicMedia } from "@/lib/storage";
 import type { CommunityComment } from "@/lib/types";
 import { communityCommentSchema } from "@/lib/validators";
 
@@ -19,16 +20,47 @@ export async function POST(
       return NextResponse.json({ error: "Invalid post ID." }, { status: 400 });
     }
 
-    const body = await req.json();
-    const parsed = communityCommentSchema.parse(body);
+    let rawBody: Record<string, unknown> = {};
+    const contentType = req.headers.get("content-type") ?? "";
+    if (contentType.includes("multipart/form-data")) {
+      const fd = await req.formData();
+      const parentVal = fd.get("parent_id");
+      rawBody = {
+        content: fd.get("content"),
+        parent_id:
+          typeof parentVal === "string" && parentVal.trim().length > 0
+            ? parentVal
+            : undefined,
+      };
+      const file = fd.get("image_file");
+      if (file instanceof File && file.size > 0) {
+        const up = await uploadPublicMedia({
+          buffer: Buffer.from(await file.arrayBuffer()),
+          fileName: file.name,
+          mimeType: file.type,
+          folder: "community-comments",
+        });
+        rawBody.image_url = up.publicUrl;
+      }
+    } else {
+      rawBody = (await req.json()) as Record<string, unknown>;
+    }
+
+    const parsed = communityCommentSchema.parse(rawBody);
 
     const ins = await query<{ id: number; created_at: string }>(
       `
-      INSERT INTO public.community_comments (post_id, parent_id, author_id, content)
-      VALUES ($1, $2, $3, $4)
+      INSERT INTO public.community_comments (post_id, parent_id, author_id, content, image_url)
+      VALUES ($1, $2, $3, $4, $5)
       RETURNING id, created_at
       `,
-      [postId, parsed.parent_id ?? null, authRes.auth.user.id, parsed.content]
+      [
+        postId,
+        parsed.parent_id ?? null,
+        authRes.auth.user.id,
+        parsed.content,
+        parsed.image_url ?? null,
+      ]
     );
 
     const comment: CommunityComment = {
@@ -39,6 +71,7 @@ export async function POST(
       author_name: authRes.auth.user.full_name,
       author_role: authRes.auth.user.role,
       content: parsed.content,
+      image_url: parsed.image_url ?? null,
       created_at: ins.rows[0].created_at,
       replies: [],
     };

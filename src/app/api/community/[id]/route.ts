@@ -58,7 +58,7 @@ export async function GET(
         `
         SELECT cc.id, cc.post_id, cc.parent_id, cc.author_id,
                u.full_name AS author_name, u.role AS author_role,
-               cc.content, cc.created_at
+               cc.content, cc.image_url, cc.created_at
         FROM public.community_comments cc
         JOIN public.users u ON u.id = cc.author_id
         WHERE cc.post_id = $1

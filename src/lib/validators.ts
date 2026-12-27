@@ -525,6 +525,7 @@ export const communityPostSchema = z.object({
 export const communityCommentSchema = z.object({
   content: z.string().trim().min(1).max(2000),
   parent_id: z.coerce.number().int().positive().optional().nullable(),
+  image_url: safeMediaUrlSchema,
 });
 
 export const preferencesSchema = z.object({

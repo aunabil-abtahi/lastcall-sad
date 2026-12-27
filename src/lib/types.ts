@@ -452,6 +452,7 @@ export interface CommunityComment {
   author_name: string;
   author_role: UserRole;
   content: string;
+  image_url?: string | null;
   created_at: string;
   replies?: CommunityComment[];
 }
