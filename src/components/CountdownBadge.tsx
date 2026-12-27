@@ -169,7 +169,7 @@ export function DhakaClockChip({ className = "" }: { className?: string }) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border border-[#E5E0D6] bg-white px-3 py-1 font-mono text-xs font-medium text-[#162040] tabular-nums ${className}`}
+      className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-[#E5E0D6] bg-white px-3 py-1 font-mono text-xs font-medium text-[#162040] tabular-nums ${className}`}
       title="Authoritative Bangladesh Standard Time (Asia/Dhaka UTC+06:00)"
     >
       <span className="h-1.5 w-1.5 rounded-full bg-[#0B7A57]" aria-hidden="true" />

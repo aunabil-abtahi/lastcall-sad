@@ -90,21 +90,16 @@ export function Navbar() {
       <header className="sticky top-0 z-40 border-b border-[#E5E0D6] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           {/* Left: Brand + Desktop Nav */}
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-5">
             <Link
               href="/"
-              className="flex items-center gap-2.5 rounded-lg focus-visible:outline-[#162040]"
+              className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-[#162040]"
               aria-label="LastCall Marketplace Home"
             >
               <BrandMark size={34} />
-              <div className="flex flex-col">
-                <span className="font-display text-lg font-bold leading-none tracking-tight text-[#162040]">
-                  LastCall
-                </span>
-                <span className="hidden text-[10px] font-medium tracking-wider text-[#667085] uppercase sm:block">
-                  Bangladesh · Time-Sensitive Deals
-                </span>
-              </div>
+              <span className="font-display text-lg font-bold leading-none tracking-tight text-[#162040] whitespace-nowrap">
+                LastCall
+              </span>
             </Link>
 
             <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
@@ -114,7 +109,7 @@ export function Navbar() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`relative rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    className={`relative whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                       active
                         ? "text-[#162040] font-semibold"
                         : "text-[#4B5563] hover:bg-[#F2EFE9]/70 hover:text-[#162040]"
@@ -124,7 +119,7 @@ export function Navbar() {
                     {active && (
                       <span
                         aria-hidden="true"
-                        className="absolute inset-x-3 bottom-0.5 h-0.5 rounded-full bg-[#162040]"
+                        className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#162040]"
                       />
                     )}
                   </Link>
@@ -134,7 +129,7 @@ export function Navbar() {
               {authenticated && canSell && (
                 <Link
                   href="/seller/dashboard"
-                  className={`relative rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  className={`relative whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                     isActive("/seller")
                       ? "text-[#162040] font-semibold"
                       : "text-[#4B5563] hover:bg-[#F2EFE9]/70 hover:text-[#162040]"
@@ -144,7 +139,7 @@ export function Navbar() {
                   {isActive("/seller") && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-3 bottom-0.5 h-0.5 rounded-full bg-[#162040]"
+                      className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#162040]"
                     />
                   )}
                 </Link>
@@ -153,7 +148,7 @@ export function Navbar() {
               {authenticated && isAdmin && (
                 <Link
                   href="/admin"
-                  className={`relative rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  className={`relative whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                     isActive("/admin")
                       ? "text-[#162040] font-semibold"
                       : "text-[#8A5106] hover:bg-[#FEF6E6] hover:text-[#8A5106]"
@@ -163,7 +158,7 @@ export function Navbar() {
                   {isActive("/admin") && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-3 bottom-0.5 h-0.5 rounded-full bg-[#C97A10]"
+                      className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#C97A10]"
                     />
                   )}
                 </Link>
@@ -171,8 +166,8 @@ export function Navbar() {
             </nav>
           </div>
 
-          {/* Right: Dhaka Clock, Notifications, CTA & Auth */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          {/* Right: Live Clock, Notifications, CTA & Auth */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             <DhakaClockChip className="hidden xl:inline-flex" />
 
             {authenticated ? (
@@ -193,9 +188,9 @@ export function Navbar() {
                 {canSell && (
                   <Link
                     href="/seller/listings/new"
-                    className="hidden items-center gap-1.5 rounded-lg bg-[#162040] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1E2954] lg:inline-flex"
+                    className="hidden whitespace-nowrap items-center gap-1.5 rounded-lg bg-[#162040] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1E2954] lg:inline-flex"
                   >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>List an Item</span>
                   </Link>
                 )}
