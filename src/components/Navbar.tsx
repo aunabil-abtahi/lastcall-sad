@@ -87,10 +87,10 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-[#E5E0D6] bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-40 overflow-x-clip border-b border-[#E5E0D6] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
           {/* Left: Brand + Desktop Nav */}
-          <div className="flex items-center gap-5">
+          <div className="flex min-w-0 items-center gap-3 lg:gap-4">
             <Link
               href="/"
               className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-[#162040]"
@@ -102,7 +102,7 @@ export function Navbar() {
               </span>
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
+            <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 md:flex">
               {desktopLinks.map((item) => {
                 const active = isActive(item.href);
                 return (
@@ -167,15 +167,15 @@ export function Navbar() {
           </div>
 
           {/* Right: Live Clock, Notifications, CTA & Auth */}
-          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-            <DhakaClockChip className="hidden xl:inline-flex" />
+          <div className="flex shrink-0 items-center gap-2">
+            <DhakaClockChip className="hidden 2xl:inline-flex shrink-0" />
 
             {authenticated ? (
               <>
                 <Link
                   href="/notifications"
                   aria-label={`Notifications (${unreadNotifications} unread)`}
-                  className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#E5E0D6] bg-white text-[#162040] transition-colors hover:bg-[#F2EFE9]"
+                  className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E0D6] bg-white text-[#162040] transition-colors hover:bg-[#F2EFE9]"
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
                   {unreadNotifications > 0 && (
@@ -188,7 +188,7 @@ export function Navbar() {
                 {canSell && (
                   <Link
                     href="/seller/listings/new"
-                    className="hidden whitespace-nowrap items-center gap-1.5 rounded-lg bg-[#162040] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1E2954] lg:inline-flex"
+                    className="hidden shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg bg-[#162040] px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#1E2954] lg:inline-flex"
                   >
                     <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>List an Item</span>
@@ -196,18 +196,18 @@ export function Navbar() {
                 )}
 
                 {/* User Menu Dropdown */}
-                <div className="relative" ref={menuRef}>
+                <div className="relative shrink-0" ref={menuRef}>
                   <button
                     type="button"
                     onClick={() => setMenuOpen((prev) => !prev)}
                     aria-expanded={menuOpen}
                     aria-haspopup="menu"
-                    className="inline-flex items-center gap-2 rounded-full border border-[#E5E0D6] bg-white py-1 pr-2.5 pl-1 text-sm font-medium text-[#162040] transition-colors hover:bg-[#F2EFE9] cursor-pointer"
+                    className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#E5E0D6] bg-white py-1 pr-2.5 pl-1 text-sm font-medium text-[#162040] transition-colors hover:bg-[#F2EFE9] cursor-pointer"
                   >
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#162040] font-mono text-xs font-bold text-white">
                       {initials}
                     </span>
-                    <span className="hidden max-w-[110px] truncate sm:inline">
+                    <span className="hidden max-w-[96px] truncate sm:inline">
                       {user?.full_name.split(" ")[0]}
                     </span>
                     <ChevronDown className="h-3.5 w-3.5 text-[#667085]" aria-hidden="true" />
