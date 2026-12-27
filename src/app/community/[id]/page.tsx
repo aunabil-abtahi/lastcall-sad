@@ -303,6 +303,14 @@ export default function CommunityThreadDetailPage() {
             <p className="whitespace-pre-line text-sm leading-relaxed text-[#374151]">
               {post.content}
             </p>
+            {post.image_url && (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={post.image_url}
+                alt={post.title}
+                className="max-h-[480px] w-full rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] object-contain"
+              />
+            )}
           </>
         )}
 
@@ -377,7 +385,7 @@ export default function CommunityThreadDetailPage() {
             placeholder={
               authenticated
                 ? "Add a helpful pickup note or handover tip..."
-                : "Sign in to join the Dhaka community discussion..."
+                : "Sign in to join the Bangladesh community discussion..."
             }
             className="w-full rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#111827] focus:border-[#162040] focus:bg-white"
           />

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
 import { handleApiError, parsePositiveIntId } from "@/lib/http";
+import { revalidateImpactStats } from "@/lib/impact-stats";
 import { runMaintenanceSweepInClient } from "@/lib/maintenance";
 import { hydrateOrderDetail } from "@/lib/orders-query";
 import { fulfilOrderSchema } from "@/lib/validators";
@@ -304,6 +305,7 @@ export async function POST(
       { actorId: authRes.auth.user.id }
     );
 
+    revalidateImpactStats();
     const order = await hydrateOrderDetail(orderId);
     return NextResponse.json({ order });
   } catch (err) {

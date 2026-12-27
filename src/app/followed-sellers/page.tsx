@@ -63,7 +63,7 @@ export default function FollowedSellersPage() {
             Vendor Following (FR-FOLLOW-01)
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
-            Followed Dhaka Vendors
+            Followed Verified Vendors
           </h1>
           <p className="mt-1 text-sm text-[#4B5563]">
             Kitchens, bakeries, event organizers, and intercity desks boosted in your For You feed.
@@ -88,7 +88,7 @@ export default function FollowedSellersPage() {
         <EmptyState
           icon={<Heart className="h-5 w-5" />}
           title="You are not following any vendors yet"
-          description="Follow your favorite Dhaka bakeries or event organizers from any listing detail page or the Savings Leaderboard."
+          description="Follow your favorite Bangladesh bakeries or event organizers from any listing detail page or the Savings Leaderboard."
           actionLabel="Browse Live Marketplace"
           actionHref="/"
         />

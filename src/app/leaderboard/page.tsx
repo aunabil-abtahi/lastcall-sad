@@ -75,10 +75,10 @@ export default function LeaderboardPage() {
             Zero-Waste Impact · Verified Fulfilled Orders (FR-GAME-01)
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
-            Dhaka Food Savings Leaderboard
+            Bangladesh Food Savings Leaderboard
           </h1>
           <p className="mt-1 text-sm text-[#4B5563]">
-            Top Dhaka buyers ranked strictly by verified BDT saved and meals rescued on Fulfilled orders.
+            Top Bangladesh buyers ranked strictly by verified BDT saved and meals rescued on Fulfilled orders.
           </p>
         </div>
 
@@ -199,7 +199,7 @@ export default function LeaderboardPage() {
                   Verified Vendor Impact
                 </h2>
                 <p className="text-sm text-[#4B5563]">
-                  KYC-approved Dhaka kitchens, event organizers, and intercity bus desks.
+                  KYC-approved kitchens, event organizers, and intercity bus desks.
                 </p>
               </div>
 

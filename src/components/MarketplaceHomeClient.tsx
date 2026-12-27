@@ -145,10 +145,10 @@ export function MarketplaceHomeClient({
     if (list.length === 0) {
       return [
         { label: "Dhanmondi, Dhaka", value: "Dhanmondi" },
-        { label: "Gulshan, Dhaka", value: "Gulshan" },
-        { label: "Banani, Dhaka", value: "Banani" },
-        { label: "Uttara, Dhaka", value: "Uttara" },
-        { label: "Mirpur, Dhaka", value: "Mirpur" },
+        { label: "Agrabad, Chattogram", value: "Agrabad" },
+        { label: "Zindabazar, Sylhet", value: "Zindabazar" },
+        { label: "Shaheb Bazar, Rajshahi", value: "Shaheb Bazar" },
+        { label: "Shib Bari, Khulna", value: "Shib Bari" },
       ];
     }
     return list;
@@ -175,13 +175,13 @@ export function MarketplaceHomeClient({
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl">
             <p className="font-mono text-xs font-semibold tracking-wider text-[#0B7A57] uppercase">
-              Dhaka Night-Market · Surplus Rescue &amp; Verified Custody
+              Bangladesh Marketplace · Time-Sensitive Surplus &amp; Verified Tickets
             </p>
             <h1 className="mt-1.5 font-display text-3xl font-bold leading-[1.12] tracking-tight text-[#162040] sm:text-[40px]">
-              Rescue Dhaka&apos;s closing-hour surplus &amp; verified seats
+              Rescue Bangladesh&apos;s time-sensitive surplus &amp; verified seats
             </h1>
             <p className="mt-2 text-sm text-[#4B5563] sm:text-base">
-              Real-time time-decay meal markdowns across Dhaka plus admin-vetted Event &amp;
+              Real-time time-decay meal markdowns across Bangladesh plus admin-vetted Event &amp;
               Intercity Bus ticket handovers.
             </p>
           </div>
@@ -214,7 +214,7 @@ export function MarketplaceHomeClient({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search surplus food, Dhaka neighborhoods, concerts, or bus routes"
+            aria-label="Search time-sensitive surplus food, Bangladesh cities, concerts, or bus routes"
             placeholder="Search bakeries, Dhanmondi, Green Line, DHK → CXB, concerts..."
             className="w-full rounded-xl border border-[#E5E0D6] bg-white py-3.5 pr-10 pl-11 text-sm text-[#111827] shadow-2xs placeholder:text-[#667085] focus:border-[#162040]"
           />
@@ -356,7 +356,7 @@ export function MarketplaceHomeClient({
               onChange={(e) => setSelectedArea(e.target.value)}
               className="rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] py-2 pr-8 pl-8 text-xs font-medium text-[#162040] focus:border-[#162040]"
             >
-              <option value="">All Dhaka &amp; Intercity Hubs</option>
+              <option value="">All Bangladesh Cities &amp; Hubs</option>
               {areaOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -452,7 +452,7 @@ export function MarketplaceHomeClient({
                 ? `No active rescues in ${selectedArea} right now`
                 : "No live offers match your filters"
             }
-            description="Closing-hour surplus meals and verified Event & Bus tickets refresh throughout the evening. Try clearing filters or checking another Dhaka hub."
+            description="Closing-hour surplus meals and verified Event & Bus tickets refresh throughout the day. Try clearing filters or checking another city or hub in Bangladesh."
             actionLabel="Reset Filters"
             onAction={resetFilters}
           />

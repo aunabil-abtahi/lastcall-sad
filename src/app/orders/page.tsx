@@ -88,7 +88,7 @@ export default function BuyerOrdersPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-xs font-semibold tracking-wider text-[#667085] uppercase">
-            Dhaka Metro · +06:00 · Verified Buyer Ledger
+            Bangladesh (BST) · +06:00 · Verified Buyer Ledger
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
             My Orders &amp; Reservations

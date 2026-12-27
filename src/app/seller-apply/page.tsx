@@ -288,7 +288,7 @@ export default function SellerApplyPage() {
           </h1>
           <p className="mt-1 text-sm text-[#4B5563]">
             Activate individual ticket reselling immediately, or apply for commercial business KYC
-            to rescue surplus Dhaka food lots and organize events.
+            to rescue time-sensitive surplus food lots and organize events.
           </p>
         </div>
         {(user.can_sell_individual ||

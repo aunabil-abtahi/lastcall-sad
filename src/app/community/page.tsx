@@ -9,6 +9,7 @@ import {
   Flag,
   Heart,
   History,
+  ImagePlus,
   MessageSquare,
   PenSquare,
   ShieldCheck,
@@ -61,9 +62,42 @@ export default function CommunityHubPage() {
   const [newTopic, setNewTopic] = useState<CommunityTopic>("food");
   const [newTitle, setNewTitle] = useState("");
   const [newContent, setNewContent] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
+
+  const clearSelectedImage = () => {
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    setImageFile(null);
+    setImagePreview(null);
+  };
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setCreateError("Please select a JPEG, PNG, or WebP image.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setCreateError("Image must be 5 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+    setCreateError(null);
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+  };
 
   // Report modal target
   const [reportTarget, setReportTarget] = useState<CommunityPost | null>(null);
@@ -124,18 +158,31 @@ export default function CommunityHubPage() {
 
     setCreating(true);
     try {
-      await apiFetch("/api/community", {
-        method: "POST",
-        json: {
-          topic: newTopic,
-          title: newTitle.trim(),
-          content: newContent.trim(),
-        },
-      });
+      if (imageFile) {
+        const fd = new FormData();
+        fd.append("topic", newTopic);
+        fd.append("title", newTitle.trim());
+        fd.append("content", newContent.trim());
+        fd.append("image_file", imageFile);
+        await apiFetch("/api/community", {
+          method: "POST",
+          body: fd,
+        });
+      } else {
+        await apiFetch("/api/community", {
+          method: "POST",
+          json: {
+            topic: newTopic,
+            title: newTitle.trim(),
+            content: newContent.trim(),
+          },
+        });
+      }
       setNewTitle("");
       setNewContent("");
+      clearSelectedImage();
       setComposerOpen(false);
-      setNotice("Discussion published to the Dhaka Community Hub.");
+      setNotice("Discussion published to the Bangladesh Community Hub.");
       await loadPosts();
     } catch (err) {
       setCreateError(err instanceof ApiError ? err.message : "Failed to create post.");
@@ -195,10 +242,10 @@ export default function CommunityHubPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-xs font-semibold tracking-wider text-[#0B7A57] uppercase">
-            Dhaka Rescuer Community Hub (FR-COMM-01..04)
+            Bangladesh Community Hub (FR-COMM-01..04)
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
-            Dhaka Community Hub &amp; Rescue Tips
+            Bangladesh Community Hub &amp; Rescue Tips
           </h1>
           <p className="mt-1 text-sm text-[#4B5563]">
             Real pickup tips, verified bus handover reports, event pass notes, and community feedback.
@@ -277,6 +324,46 @@ export default function CommunityHubPage() {
             />
           </div>
 
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <label
+                htmlFor="post-image"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#162040] transition-colors hover:bg-[#F2EFE9] cursor-pointer"
+              >
+                <ImagePlus className="h-4 w-4 text-[#0B7A57]" aria-hidden="true" />
+                <span>{imageFile ? "Change photo" : "Add photo (optional)"}</span>
+              </label>
+              <input
+                id="post-image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleImageChange}
+                className="sr-only"
+              />
+              <span className="text-[11px] text-[#667085]">JPEG, PNG, or WebP · Max 5 MB</span>
+              {imageFile && (
+                <button
+                  type="button"
+                  onClick={clearSelectedImage}
+                  className="text-xs font-semibold text-[#B9282E] hover:underline cursor-pointer"
+                >
+                  Remove photo
+                </button>
+              )}
+            </div>
+
+            {imagePreview && (
+              <div className="overflow-hidden rounded-xl border border-[#E5E0D6] bg-[#FAF8F5]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={imagePreview}
+                  alt="Selected post preview"
+                  className="max-h-56 w-full object-cover"
+                />
+              </div>
+            )}
+          </div>
+
           <InlineFieldError message={createError} />
 
           <div className="flex justify-end gap-2">
@@ -331,7 +418,7 @@ export default function CommunityHubPage() {
             <EmptyState
               icon={<MessageSquare className="h-5 w-5" />}
               title="No discussions in this topic yet"
-              description="Start the first conversation about Dhaka surplus pickups, intercity bus counter handovers, or concert passes."
+              description="Start the first conversation about surplus pickups, intercity bus counter handovers, or concert passes across Bangladesh."
               actionLabel="Start a Discussion"
               onAction={() => setComposerOpen(true)}
             />
@@ -381,6 +468,14 @@ export default function CommunityHubPage() {
                     <p className="mt-1.5 text-sm leading-relaxed text-[#4B5563] line-clamp-3">
                       {post.content}
                     </p>
+                    {post.image_url && (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={post.image_url}
+                        alt={post.title}
+                        className="mt-3 max-h-72 w-full rounded-xl border border-[#E5E0D6] object-cover"
+                      />
+                    )}
                   </Link>
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E0D6] pt-3 text-xs">
@@ -438,12 +533,12 @@ export default function CommunityHubPage() {
 
         {/* Right Sidebar: Leaderboard Widget + Verified Vendors */}
         <aside className="space-y-5">
-          {/* Dhaka Food Savings Leaderboard Widget */}
+          {/* Bangladesh Food Savings Leaderboard Widget */}
           <div className="overflow-hidden rounded-2xl border border-[#E5E0D6] bg-white">
             <div className="flex items-center justify-between bg-[#162040] px-4 py-3.5 text-white">
               <div className="flex items-center gap-2">
                 <Award className="h-4 w-4 text-[#F5B942]" aria-hidden="true" />
-                <h2 className="font-display text-sm font-bold">Dhaka Food Savings Leaderboard</h2>
+                <h2 className="font-display text-sm font-bold">Food Savings Leaderboard</h2>
               </div>
               <Link href="/leaderboard" className="text-[11px] font-semibold text-white/80 hover:text-white">
                 Full Rank →
@@ -453,7 +548,7 @@ export default function CommunityHubPage() {
             <div className="divide-y divide-[#E5E0D6]">
               {leaderboard.length === 0 ? (
                 <p className="p-4 text-xs text-[#667085]">
-                  Complete a Fulfilled food rescue to appear on the verified Dhaka savings board.
+                  Complete a Fulfilled food rescue to appear on the verified Bangladesh savings board.
                 </p>
               ) : (
                 leaderboard.slice(0, 5).map((row) => (
@@ -487,7 +582,7 @@ export default function CommunityHubPage() {
             </div>
           </div>
 
-          {/* Top Verified Dhaka Vendors */}
+          {/* Top Verified Vendors */}
           {vendors.length > 0 && (
             <div className="rounded-2xl border border-[#E5E0D6] bg-white p-4 space-y-3">
               <div className="flex items-center justify-between">

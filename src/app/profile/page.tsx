@@ -201,7 +201,7 @@ export default function ProfilePage() {
 
         <div>
           <label htmlFor="prof-location" className="block text-sm font-semibold text-[#162040]">
-            Default Dhaka / City Hub
+            Default City / Area Hub
           </label>
           <select
             id="prof-location"

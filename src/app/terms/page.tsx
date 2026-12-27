@@ -176,7 +176,7 @@ export default function TermsAndCompliancePage() {
         <p className="mt-1">
           United International University (UIU) · CSE 3412 System Analysis &amp; Design Lab (Section
           B, Fall 2026) · Team SAD-APJ (Ahanaf Abtahi · Shawli Sharmin Prionti · Shahriar Alom Joy).
-          All seed accounts, Dhaka kitchens, concerts, and coach PNRs are synthetic academic fixtures.
+          All seed accounts, Bangladesh kitchens, concerts, and coach PNRs are synthetic academic fixtures.
         </p>
       </div>
     </div>

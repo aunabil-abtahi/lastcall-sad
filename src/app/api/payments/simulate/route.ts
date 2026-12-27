@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { handleApiError } from "@/lib/http";
+import { revalidateImpactStats } from "@/lib/impact-stats";
 import { hydrateOrderDetail } from "@/lib/orders-query";
 import { runSimulatedPayment } from "@/lib/payment-simulator";
 import { simulatorPaymentSchema } from "@/lib/validators";
@@ -51,6 +52,10 @@ export async function POST(req: NextRequest) {
       idempotencyKey: parsed.idempotency_key,
       actorId: authRes.auth.user.id,
     });
+
+    if (result.disposition === "applied") {
+      revalidateImpactStats();
+    }
 
     const order = await hydrateOrderDetail(parsed.order_id);
     const nowRes = await query<{ now: string }>("SELECT NOW()::TEXT AS now");

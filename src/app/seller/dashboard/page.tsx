@@ -126,7 +126,7 @@ export default function SellerDashboardPage() {
   return (
     <SellerShell
       title="Seller Dashboard & BI Analytics"
-      subtitle="Monitor Dhaka surplus food rescue performance, verified event & bus ticket sales, and live submissions (view_seller_analytics)."
+      subtitle="Monitor time-sensitive surplus food rescue performance, verified event & bus ticket sales, and live submissions (view_seller_analytics)."
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -185,7 +185,7 @@ export default function SellerDashboardPage() {
             </span>
           </div>
           <p className="mt-1.5 text-xs text-[#667085]">
-            Live reservable before Dhaka cutoff
+            Live reservable before BST cutoff
           </p>
         </div>
 

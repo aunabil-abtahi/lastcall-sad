@@ -1,9 +1,13 @@
 import React from "react";
 import Link from "next/link";
 import { ShieldCheck, TrainFront } from "lucide-react";
+import { formatBDT } from "@/lib/format";
+import { getImpactStats } from "@/lib/impact-stats";
 import { BrandMark } from "./BrandMark";
 
-export function Footer() {
+export async function Footer() {
+  const stats = await getImpactStats();
+
   return (
     <footer className="mt-16 bg-[#162040] text-white pb-20 md:pb-0">
       {/* Live Rescued Stats Strip */}
@@ -11,15 +15,15 @@ export function Footer() {
         <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-6 px-4 py-8 sm:grid-cols-3 sm:px-6 lg:px-8">
           <div>
             <p className="font-mono text-2xl font-bold tracking-tight text-white tabular-nums">
-              1,420+ Meals Rescued
+              {stats.mealsRescued.toLocaleString("en-IN")} Meals Rescued
             </p>
             <p className="mt-1 text-xs text-white/70">
-              Across Dhanmondi, Gulshan, Banani, Uttara &amp; Mirpur
+              Across Dhaka, Chattogram, Sylhet, Rajshahi, Khulna &amp; nationwide
             </p>
           </div>
           <div>
             <p className="font-mono text-2xl font-bold tracking-tight text-white tabular-nums">
-              ৳4,82,500 Saved by Buyers
+              {formatBDT(stats.totalSavedMinor)} Saved by Buyers
             </p>
             <p className="mt-1 text-xs text-white/70">
               Verified closing-hour food markdowns &amp; intercity seat transfers
@@ -43,7 +47,7 @@ export function Footer() {
             <BrandMark size={32} className="ring-1 ring-white/20" />
             <div>
               <p className="font-display text-sm font-semibold text-white">
-                © 2026 LastCall Dhaka · Surplus Food &amp; Verified Tickets
+                © 2026 LastCall Bangladesh · Time-Sensitive Surplus &amp; Verified Tickets
               </p>
               <p className="mt-1 text-xs text-white/65">
                 UIU CSE 3412 System Analysis &amp; Design Lab · Team SAD-APJ · SRS v0.2 Baseline
@@ -86,7 +90,7 @@ export function Footer() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 shrink-0 text-[#34D399]" aria-hidden="true" />
             <span>
-              Dual Payment Sandbox (SSLCOMMERZ V4 + Academic Simulator) · Asia/Dhaka (+06:00)
+              Dual Payment Sandbox (SSLCOMMERZ V4 + Academic Simulator) · Bangladesh Standard Time (BST · UTC+06:00)
             </span>
           </div>
         </div>

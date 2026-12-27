@@ -111,7 +111,7 @@ export default function PreferencesPage() {
           Discovery Preferences
         </h1>
         <p className="mt-1 text-sm text-[#4B5563]">
-          Choose your preferred category and Dhaka neighborhood to prioritize nearby rescues and
+          Choose your preferred category and city/area in Bangladesh neighborhood to prioritize nearby rescues and
           routes in your For You feed.
         </p>
       </div>

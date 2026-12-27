@@ -89,7 +89,7 @@ export default function RegisterPage() {
           <BrandMark size={40} />
           <div>
             <h1 className="font-display text-2xl font-bold text-[#162040]">
-              Join LastCall Dhaka
+              Join LastCall Bangladesh
             </h1>
             <p className="text-xs text-[#667085]">
               Create your verified Buyer account · Free academic access

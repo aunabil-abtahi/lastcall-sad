@@ -52,7 +52,7 @@ export default function AdminOverviewPage() {
   return (
     <AdminShell
       title="Operations Center & Moderation Desk"
-      subtitle="Live platform health across Dhaka surplus food lots, Event & Intercity Bus eligibility queues, SRS D6 blocking exceptions, and late-success refund reviews."
+      subtitle="Live platform health across Bangladesh surplus food lots, Event & Intercity Bus eligibility queues, SRS D6 blocking exceptions, and late-success refund reviews."
       actions={
         <div className="flex items-center gap-2">
           <button

@@ -102,7 +102,7 @@ export function Navbar() {
                   LastCall
                 </span>
                 <span className="hidden text-[10px] font-medium tracking-wider text-[#667085] uppercase sm:block">
-                  Dhaka · Rescue &amp; Tickets
+                  Bangladesh · Time-Sensitive Deals
                 </span>
               </div>
             </Link>

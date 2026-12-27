@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { query, withTransaction } from "@/lib/db";
 import { handleApiError, parsePositiveIntId } from "@/lib/http";
+import { revalidateImpactStats } from "@/lib/impact-stats";
 import { settlePaymentInTransaction } from "@/lib/payment-simulator";
 import { validateSslcommerzPayment } from "@/lib/sslcommerz";
 
@@ -154,6 +155,10 @@ async function handleCallback(req: NextRequest) {
         gatewayPayload: validation.raw,
       })
     );
+
+    if (settled.disposition === "applied") {
+      revalidateImpactStats();
+    }
 
     if (isIpn) {
       return NextResponse.json({ ok: true, ...settled });

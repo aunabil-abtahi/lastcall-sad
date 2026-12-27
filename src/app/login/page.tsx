@@ -161,7 +161,7 @@ function LoginFormContent() {
               Sign In to LastCall
             </h1>
             <p className="text-xs text-[#667085]">
-              Surplus Food Rescue &amp; Verified Tickets · Dhaka
+              Time-Sensitive Surplus Food &amp; Verified Tickets · Bangladesh
             </p>
           </div>
         </div>
@@ -315,7 +315,7 @@ function LoginFormContent() {
         </div>
 
         <p className="mt-6 text-center text-xs text-[#4B5563]">
-          New to LastCall Dhaka?{" "}
+          New to LastCall Bangladesh?{" "}
           <Link href="/register" className="font-semibold text-[#162040] underline hover:text-[#0B7A57]">
             Create a free Buyer account
           </Link>

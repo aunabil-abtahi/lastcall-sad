@@ -39,9 +39,9 @@ const notoSansBengali = Noto_Sans_Bengali({
 });
 
 export const metadata: Metadata = {
-  title: "LastCall — Dhaka Surplus Food Rescue & Verified Ticket Marketplace",
+  title: "LastCall Bangladesh — Time-Sensitive Surplus Food & Verified Ticket Marketplace",
   description:
-    "Rescue Dhaka's closing-hour surplus meals with dynamic time-decay markdowns and claim admin-verified Event & Intercity Bus tickets.",
+    "Discover and rescue Bangladesh's time-sensitive surplus food, verified event tickets, and intercity bus seats across Dhaka, Chattogram, Sylhet, Rajshahi, Khulna, and nationwide.",
 };
 
 export const viewport: Viewport = {

@@ -48,7 +48,7 @@ export default function RecommendationsPage() {
             4-Tier Discovery Engine (FR-RECOM-01)
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
-            For You in Dhaka
+            For You in Bangladesh
           </h1>
           <p className="mt-1 text-sm text-[#4B5563]">
             Ranked by your saved category &amp; neighborhood preferences, followed sellers, past
