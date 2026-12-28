@@ -223,7 +223,7 @@ export const createFoodListingSchema = z
     unit_count: z.coerce.number().int().min(1).max(20).default(1),
     food_category: z.enum(["meal", "bakery", "beverage", "snack", "other"]).default("meal"),
     portions_per_unit: z.coerce.number().int().min(1).max(50).default(1),
-    pickup_start_at: isoDateString,
+    pickup_start_at: isoDateString.optional(),
     pickup_end_at: isoDateString,
     suitability_limit_at: isoDateString,
     pickup_address: z.string().trim().min(3).max(300),
@@ -238,17 +238,26 @@ export const createFoodListingSchema = z
         message: "Sale price must be strictly lower than original price (FR-LIST-01).",
       });
     }
-    const start = new Date(data.pickup_start_at).getTime();
     const end = new Date(data.pickup_end_at).getTime();
     const suit = new Date(data.suitability_limit_at).getTime();
     const cutoff = new Date(data.sales_cutoff_at).getTime();
 
-    if (start >= end) {
+    if (end <= Date.now()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["pickup_end_at"],
-        message: "Pickup end must be strictly after pickup start (FR-FOOD-02).",
+        message: "Pickup deadline must be in the future (FR-FOOD-02).",
       });
+    }
+    if (data.pickup_start_at) {
+      const start = new Date(data.pickup_start_at).getTime();
+      if (start >= end) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["pickup_end_at"],
+          message: "Pickup deadline must be strictly after pickup start (FR-FOOD-02).",
+        });
+      }
     }
     if (end > suit) {
       ctx.addIssue({
@@ -565,6 +574,12 @@ export const adminSellerDecisionSchema = z.object({
 });
 
 export const adminDemoStudioSchema = z.object({
-  action: z.enum(["update_config", "run_sweep", "seed_demo"]),
+  action: z.enum([
+    "update_config",
+    "run_sweep",
+    "seed_demo",
+    "create_demo_data",
+    "clear_demo_data",
+  ]),
   default_hold_minutes: z.coerce.number().int().min(1).max(60).optional(),
 });

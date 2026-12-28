@@ -50,7 +50,7 @@ export async function Footer() {
                 © 2026 LastCall Bangladesh · Time-Sensitive Surplus &amp; Verified Tickets
               </p>
               <p className="mt-1 text-xs text-white/65">
-                UIU CSE 3412 System Analysis &amp; Design Lab · Team SAD-APJ · SRS v0.2 Baseline
+                Verified surplus meals, event passes, and intercity bus seats across Bangladesh
               </p>
             </div>
           </div>
@@ -90,7 +90,7 @@ export async function Footer() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 shrink-0 text-[#34D399]" aria-hidden="true" />
             <span>
-              Dual Payment Sandbox (SSLCOMMERZ V4 + Academic Simulator) · Bangladesh Standard Time (BST · UTC+06:00)
+              SSLCOMMERZ Protected Payments · Bangladesh Standard Time (BST · UTC+06:00)
             </span>
           </div>
         </div>

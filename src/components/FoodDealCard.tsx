@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { CheckCircle2, MapPin, UtensilsCrossed } from "lucide-react";
+import { CheckCircle2, MapPin } from "lucide-react";
 import type { Listing } from "@/lib/types";
 import {
   calcDiscountPercent,
@@ -31,17 +31,10 @@ export function FoodDealCard({ listing, serverNow }: FoodDealCardProps) {
   const effectiveMinor = listing.effective_price_minor || dynamicPrice.effective_price_minor;
   const discountPct = calcDiscountPercent(listing.original_price_minor, effectiveMinor);
 
-  const sortedTiers = [...(listing.discount_rules ?? [])].sort(
-    (a, b) => b.threshold_minutes - a.threshold_minutes
-  );
-
   const available = listing.available_units ?? 0;
   const total = Math.max(listing.total_units ?? available, available, 1);
   const ratioPct = Math.max(0, Math.min(100, Math.round((available / total) * 100)));
 
-  const pickupStart = listing.food_details?.pickup_start_at
-    ? formatDhakaTime(listing.food_details.pickup_start_at, { includeDate: false, includeZone: false })
-    : null;
   const pickupEnd = listing.food_details?.pickup_end_at
     ? formatDhakaTime(listing.food_details.pickup_end_at, { includeDate: false, includeZone: true })
     : formatDhakaTime(listing.sales_cutoff_at, { includeDate: false, includeZone: true });
@@ -102,59 +95,37 @@ export function FoodDealCard({ listing, serverNow }: FoodDealCardProps) {
           </span>
         </div>
 
-        {/* Pickup Window + Units Bar */}
+        {/* Pickup Deadline + Units Bar */}
         <div className="mt-3 space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-mono text-[11px] text-[#4B5563] tabular-nums">
-              Pickup: {pickupStart ? `${pickupStart}–${pickupEnd}` : `by ${pickupEnd}`}
+            <span className="font-mono text-[11px] text-[#52525B] tabular-nums">
+              Pick up before {pickupEnd}
             </span>
             <span
               className={`font-mono text-[11px] font-semibold tabular-nums ${
-                available <= 1 ? "text-[#B9282E]" : "text-[#0B7A57]"
+                available <= 1 ? "text-[#DC2626]" : "text-[#059669]"
               }`}
             >
               {available} of {total} {total === 1 ? "lot" : "lots"} left
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F2EFE9]">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F5EFE6]">
             <div
               className={`h-full rounded-full transition-all ${
-                available <= 1 ? "bg-[#E6484D]" : "bg-[#0B7A57]"
+                available <= 1 ? "bg-[#EA580C]" : "bg-[#059669]"
               }`}
               style={{ width: `${ratioPct}%` }}
             />
           </div>
         </div>
 
-        {/* Mini Dynamic Time-Decay Ladder */}
-        {sortedTiers.length > 0 && (
-          <div className="mt-3 flex items-center gap-1.5 rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-2.5 py-1.5 font-mono text-[11px] text-[#4B5563] tabular-nums">
-            <UtensilsCrossed className="h-3 w-3 shrink-0 text-[#0B7A57]" aria-hidden="true" />
-            <span className="truncate">
-              Decay ladder:{" "}
-              {sortedTiers.map((tier, idx) => {
-                const isActive =
-                  dynamicPrice.active_rule?.threshold_minutes === tier.threshold_minutes;
-                return (
-                  <React.Fragment key={tier.threshold_minutes}>
-                    {idx > 0 && <span className="mx-1 text-[#9CA3AF]">→</span>}
-                    <span className={isActive ? "font-bold text-[#0B7A57]" : ""}>
-                      {Math.round(Number(tier.discount_percent))}%
-                    </span>
-                  </React.Fragment>
-                );
-              })}
-            </span>
-          </div>
-        )}
-
         {/* Footer: BDT Pricing + Reserve CTA */}
         <div className="mt-auto flex items-end justify-between gap-3 pt-4">
           <div className="flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold leading-none text-[#162040] tabular-nums">
+            <span className="font-mono text-2xl font-bold leading-none text-[#18181B] tabular-nums">
               {formatBDT(effectiveMinor)}
             </span>
-            <span className="font-mono text-xs text-[#667085] line-through tabular-nums">
+            <span className="font-mono text-xs text-[#71717A] line-through tabular-nums">
               {formatBDT(listing.original_price_minor)}
             </span>
           </div>
@@ -163,8 +134,8 @@ export function FoodDealCard({ listing, serverNow }: FoodDealCardProps) {
             href={`/listings/${listing.id}`}
             className={`inline-flex items-center justify-center rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
               isSoldOut
-                ? "border border-[#E5E0D6] bg-[#F2EFE9] text-[#667085]"
-                : "bg-[#E6484D] text-white hover:bg-[#C9363B]"
+                ? "border border-[#E5E0D6] bg-[#F5EFE6] text-[#71717A]"
+                : "bg-[#EA580C] text-white hover:bg-[#C2410C]"
             }`}
           >
             {isSoldOut ? "View Lot" : "Reserve Lot"}

@@ -158,7 +158,7 @@ export default function BuyerOrderDetailPage() {
           {order.order_status === "held" && (
             <Link
               href={`/checkout/${order.id}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E6484D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#C9363B]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#EA580C] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#C2410C]"
             >
               <span>Complete Checkout</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -194,7 +194,7 @@ export default function BuyerOrderDetailPage() {
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#E6484D]" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-display text-base font-bold text-[#B9282E]">
-                Blocking Exception Case Active — Fulfilment Paused (SRS FR-ORDER-14)
+                Handover Paused — Admin Review Active
               </p>
               <p className="text-sm">
                 An upheld report opened a blocking exception on this confirmed order. Handover
@@ -218,7 +218,7 @@ export default function BuyerOrderDetailPage() {
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#C97A10]" aria-hidden="true" />
             <div className="flex-1 space-y-2">
               <p className="font-display text-base font-bold text-[#8A5106]">
-                Refund Review Logged (SRS D3 Reconciliation)
+                Refund Review Logged
               </p>
               {order.refund_reviews.map((rr) => (
                 <div
@@ -249,10 +249,10 @@ export default function BuyerOrderDetailPage() {
             <h1 className="mt-1 font-display text-2xl font-bold text-[#162040]">
               {order.listing_title ?? `Listing #${order.listing_id}`}
             </h1>
-            <p className="mt-1 text-sm text-[#4B5563]">
+            <p className="mt-1 text-sm text-[#52525B]">
               Seller: <strong>{order.seller_display_name ?? "Verified Seller"}</strong> ·{" "}
               <span className="font-mono tabular-nums">
-                {order.quantity} {order.quantity === 1 ? "unit" : "units"} ·{" "}
+                {order.quantity} {order.quantity === 1 ? "unit" : "units"} · Order Total:{" "}
                 {formatBDTExact(order.quoted_amount_minor)} BDT
               </span>
             </p>
@@ -269,12 +269,12 @@ export default function BuyerOrderDetailPage() {
                 {
                   num: 2,
                   title: "Payment Verified",
-                  sub: `${formatBDTExact(order.quoted_amount_minor)} Frozen`,
+                  sub: `${formatBDTExact(order.quoted_amount_minor)} Paid`,
                 },
                 {
                   num: 3,
-                  title: isTicket ? "Handover Window" : "Pickup Window",
-                  sub: `Before ${formatDhakaTime(order.fulfilment_deadline_at, { includeDate: false })}`,
+                  title: isTicket ? "Handover Deadline" : "Pickup Deadline",
+                  sub: `Pick up before ${formatDhakaTime(order.fulfilment_deadline_at, { includeDate: false })}`,
                 },
                 {
                   num: 4,
@@ -360,8 +360,8 @@ export default function BuyerOrderDetailPage() {
               Write a Verified Buyer Review
             </h2>
           </div>
-          <p className="mt-1 text-xs text-[#4B5563]">
-            Your order is Fulfilled! Share your experience to help other Dhaka buyers (FR-REVIEW-01).
+          <p className="mt-1 text-xs text-[#52525B]">
+            Your order is complete! Share your experience to help other buyers across Bangladesh.
           </p>
 
           {reviewSuccess && (
@@ -464,8 +464,8 @@ export default function BuyerOrderDetailPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-[#0B7A57]" aria-hidden="true" />
-              <h2 className="font-display text-base font-bold text-[#162040]">
-                Ticket Custody Trail (<code className="font-mono text-xs">ticket_ownership_history</code>)
+              <h2 className="font-display text-base font-bold text-[#18181B]">
+                Ticket Ownership Trail
               </h2>
             </div>
             <StatusBadge
@@ -498,10 +498,9 @@ export default function BuyerOrderDetailPage() {
               ))}
             </ol>
           ) : (
-            <p className="text-xs text-[#4B5563]">
-              Custody remains <strong>Pending Handover</strong> while Payment Verified and seals
-              permanently in <code className="font-mono">ticket_ownership_history</code> when the
-              seller marks handover as Fulfilled (FR-BUS-03 / FR-TCKT-02).
+            <p className="text-xs text-[#52525B]">
+              Ownership remains <strong>Pending Handover</strong> while Payment Verified and transfers
+              permanently to your Digital Ticket Wallet once the seller confirms handover.
             </p>
           )}
         </section>
@@ -511,8 +510,8 @@ export default function BuyerOrderDetailPage() {
       <section className="rounded-2xl border border-[#E5E0D6] bg-white p-6 space-y-3">
         <div className="flex items-center gap-2">
           <Terminal className="h-4 w-4 text-[#162040]" aria-hidden="true" />
-          <h2 className="font-display text-base font-bold text-[#162040]">
-            Chronological Order Audit Log
+          <h2 className="font-display text-base font-bold text-[#18181B]">
+            Order Activity Timeline
           </h2>
         </div>
 

@@ -59,8 +59,8 @@ export default function FollowedSellersPage() {
     <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8 space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-semibold tracking-wider text-[#0B7A57] uppercase">
-            Vendor Following (FR-FOLLOW-01)
+          <p className="font-mono text-xs font-semibold tracking-wider text-[#059669] uppercase">
+            Verified Sellers You Follow
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
             Followed Verified Vendors

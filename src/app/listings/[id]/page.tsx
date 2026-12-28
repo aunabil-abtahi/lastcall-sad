@@ -213,10 +213,6 @@ export default function ListingDetailPage() {
     listing.available_units > 0 &&
     !isOwnListing;
 
-  const sortedTiers = [...(listing.discount_rules ?? [])].sort(
-    (a, b) => b.threshold_minutes - a.threshold_minutes
-  );
-
   const categoryBreadcrumb = isFood
     ? "Food Rescue"
     : isBus
@@ -398,7 +394,7 @@ export default function ListingDetailPage() {
                     type="button"
                     disabled={!canReserve || reserving}
                     onClick={handleReserve}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#E6484D] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#C9363B] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#667085] cursor-pointer"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#667085] cursor-pointer"
                   >
                     <Ticket className="h-4 w-4" aria-hidden="true" />
                     <span>
@@ -411,8 +407,8 @@ export default function ListingDetailPage() {
                             : `Reserve Seat ${listing.bus_details.seat_number} — ${formatBDT(effectiveUnitMinor)}`}
                     </span>
                   </button>
-                  <p className="font-mono text-[11px] text-[#667085] tabular-nums">
-                    1 discrete unit · 10:00 exclusive hold (FR-ORDER-02)
+                  <p className="font-mono text-[11px] text-[#71717A] tabular-nums">
+                    1 ticket available · 10-minute exclusive hold
                   </p>
                 </div>
               </div>
@@ -437,14 +433,13 @@ export default function ListingDetailPage() {
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
                   <span>
-                    <strong>Canonical PNR Duplicate Check:</strong> Clear across all active and previously
-                    sold units (FR-BUS-01).
+                    <strong>Duplicate Ticket Protection:</strong> Verified unique across all active and previously sold tickets.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
                   <span>
                     <strong>Admin Eligibility Stamp:</strong>{" "}
                     {listing.latest_eligibility
@@ -453,11 +448,9 @@ export default function ListingDetailPage() {
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#162040]" aria-hidden="true" />
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#18181B]" aria-hidden="true" />
                   <span>
-                    <strong>Privacy Protection (NFR-PRIV-01):</strong> Private PNR &amp; booking proofs
-                    remain hidden from public discovery; custody seals in{" "}
-                    <code className="font-mono text-xs">ticket_ownership_history</code> upon Fulfilled handover.
+                    <strong>Privacy Protection:</strong> Private PNR &amp; booking proofs remain hidden from public discovery; ownership transfers to your digital ticket wallet upon completed handover.
                   </span>
                 </li>
               </ul>
@@ -584,7 +577,7 @@ export default function ListingDetailPage() {
                     type="button"
                     disabled={!canReserve || reserving}
                     onClick={handleReserve}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#162040] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1E2954] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#667085] cursor-pointer"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#667085] cursor-pointer"
                   >
                     <Ticket className="h-4 w-4" aria-hidden="true" />
                     <span>
@@ -597,8 +590,8 @@ export default function ListingDetailPage() {
                             : `Reserve Pass — ${formatBDT(effectiveUnitMinor)}`}
                     </span>
                   </button>
-                  <p className="font-mono text-[11px] text-[#667085] tabular-nums">
-                    1 discrete ticket · 10:00 exclusive hold (FR-ORDER-02)
+                  <p className="font-mono text-[11px] text-[#71717A] tabular-nums">
+                    1 ticket available · 10-minute exclusive hold
                   </p>
                 </div>
               </div>
@@ -622,19 +615,15 @@ export default function ListingDetailPage() {
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
                   <span>
-                    <strong>Duplicate-Sale Guard:</strong> Canonical ticket reference verified unique
-                    across active and sold listings (FR-EVENT-03).
+                    <strong>Duplicate-Sale Guard:</strong> Ticket reference verified unique across active and sold listings.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
                   <span>
-                    <strong>Immutable Provenance:</strong> Custody remains <em>Pending Handover</em>{" "}
-                    while Payment Verified and seals in{" "}
-                    <code className="font-mono text-xs">ticket_ownership_history</code> upon Fulfilled
-                    handover (FR-TCKT-02).
+                    <strong>Verified Transfer:</strong> Ownership remains <em>Pending Handover</em> while Payment Verified and transfers to your Digital Ticket Wallet upon completed handover.
                   </span>
                 </li>
               </ul>
@@ -726,135 +715,50 @@ export default function ListingDetailPage() {
               )}
             </div>
 
-            {/* Dynamic Time-Decay Discount Ladder */}
-            {sortedTiers.length > 0 && (
-              <section className="rounded-2xl border border-[#E5E0D6] bg-white p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-display text-base font-bold text-[#162040]">
-                      Dynamic Time-Decay Discount Ladder
-                    </h2>
-                    <p className="text-xs text-[#667085]">
-                      Automatic closing-hour markdowns (FR-PRICE-01..03). Reserving locks your tier.
-                    </p>
-                  </div>
-                  <span className="rounded-md border border-[#E5E0D6] bg-[#FAF8F5] px-2.5 py-1 font-mono text-xs text-[#4B5563] tabular-nums">
-                    Original: {formatBDT(listing.original_price_minor)}
-                  </span>
-                </div>
-
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  {sortedTiers.map((tier) => {
-                    const isActive =
-                      dynamicPrice?.active_rule?.threshold_minutes === tier.threshold_minutes;
-                    const tierPrice = Math.max(
-                      100,
-                      Math.round(
-                        listing.original_price_minor * (1 - Number(tier.discount_percent) / 100)
-                      )
-                    );
-                    const remainingMin = Math.max(
-                      0,
-                      (Date.parse(listing.sales_cutoff_at) -
-                        (Number.isNaN(nowMs) ? Date.now() : nowMs)) /
-                        60000
-                    );
-                    const statusLabel = isActive
-                      ? "ACTIVE NOW"
-                      : remainingMin < tier.threshold_minutes
-                        ? "PASSED"
-                        : "UPCOMING";
-
-                    return (
-                      <div
-                        key={tier.threshold_minutes}
-                        className={`rounded-xl border p-3.5 transition-all ${
-                          isActive
-                            ? "border-2 border-[#0B7A57] bg-[#E9F7F1]/55"
-                            : "border-dashed border-[#E5E0D6] bg-[#FAF8F5]"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-semibold text-[#4B5563] tabular-nums">
-                            ≤ {tier.threshold_minutes}m left
-                          </span>
-                          <span
-                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                              isActive
-                                ? "bg-[#0B7A57] text-white"
-                                : statusLabel === "PASSED"
-                                  ? "bg-[#E5E0D6] text-[#4B5563]"
-                                  : "bg-[#FEF6E6] text-[#8A5106]"
-                            }`}
-                          >
-                            {statusLabel}
-                          </span>
-                        </div>
-                        <p className="mt-2 font-mono text-xl font-bold text-[#162040] tabular-nums">
-                          {formatBDT(tierPrice)}
-                        </p>
-                        <p className="mt-0.5 text-xs font-medium text-[#0B7A57]">
-                          {Math.round(Number(tier.discount_percent))}% OFF
-                          {isActive ? " · FROZEN AT RESERVATION" : ""}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-
-            {/* Pickup & Suitability Window Card */}
+            {/* Pickup Deadline & Suitability Card */}
             {listing.food_details && (
               <section className="rounded-2xl border border-[#E5E0D6] bg-white p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Clock className="h-4 w-4 text-[#0B7A57]" aria-hidden="true" />
-                    <h2 className="font-display text-base font-bold text-[#162040]">
-                      Pickup Window &amp; Suitability Safety
+                    <Clock className="h-4 w-4 text-[#059669]" aria-hidden="true" />
+                    <h2 className="font-display text-base font-bold text-[#18181B]">
+                      Pickup Deadline &amp; Food Freshness
                     </h2>
                   </div>
-                  <span className="rounded-md bg-[#F2EFE9] px-2.5 py-1 font-mono text-xs font-semibold text-[#162040] tabular-nums">
-                    Asia/Dhaka (+06:00)
+                  <span className="rounded-md bg-[#F5EFE6] px-2.5 py-1 font-mono text-xs font-semibold text-[#18181B] tabular-nums">
+                    BST (+06:00)
                   </span>
                 </div>
 
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] p-3">
-                    <p className="font-mono text-[10px] font-semibold text-[#667085] uppercase">
-                      Window Opens
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-[#E5E0D6] bg-[#FFFBF7] p-3">
+                    <p className="font-mono text-[10px] font-semibold text-[#71717A] uppercase">
+                      Pick up before
                     </p>
-                    <p className="mt-1 font-mono text-xs font-bold text-[#162040] tabular-nums">
-                      {formatDhakaTime(listing.food_details.pickup_start_at)}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] p-3">
-                    <p className="font-mono text-[10px] font-semibold text-[#667085] uppercase">
-                      Pickup Cutoff
-                    </p>
-                    <p className="mt-1 font-mono text-xs font-bold text-[#B9282E] tabular-nums">
+                    <p className="mt-1 font-mono text-xs font-bold text-[#DC2626] tabular-nums">
                       {formatDhakaTime(listing.food_details.pickup_end_at)}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] p-3">
-                    <p className="font-mono text-[10px] font-semibold text-[#667085] uppercase">
-                      Suitability Limit
+                  <div className="rounded-xl border border-[#E5E0D6] bg-[#FFFBF7] p-3">
+                    <p className="font-mono text-[10px] font-semibold text-[#71717A] uppercase">
+                      Best Consumed By
                     </p>
-                    <p className="mt-1 font-mono text-xs font-bold text-[#162040] tabular-nums">
+                    <p className="mt-1 font-mono text-xs font-bold text-[#18181B] tabular-nums">
                       {formatDhakaTime(listing.food_details.suitability_limit_at)}
                     </p>
                   </div>
                 </div>
 
-                <p className="mt-3 text-xs text-[#4B5563]">
+                <p className="mt-3 text-xs text-[#52525B]">
                   Each unit contains{" "}
                   <strong>
                     {listing.food_details.portions_per_unit}{" "}
                     {listing.food_details.portions_per_unit === 1 ? "portion" : "portions"}
                   </strong>
                   . Present your LastCall order ID at{" "}
-                  <strong>{listing.food_details.pickup_address}</strong> before pickup cutoff.
-                  Uncollected paid orders transition to Missed with no automatic restock or refund.
+                  <strong>{listing.food_details.pickup_address}</strong> before{" "}
+                  <strong>{formatDhakaTime(listing.food_details.pickup_end_at)}</strong>.
+                  Uncollected paid orders are marked Missed with no automatic restock or refund.
                 </p>
               </section>
             )}
@@ -925,9 +829,8 @@ export default function ListingDetailPage() {
                   ))}
                 </div>
               ) : (
-                <div className="rounded-xl border border-[#E5E0D6] bg-white p-5 text-sm text-[#667085]">
-                  No buyer reviews yet for this lot. Reviews unlock only after a verified Fulfilled
-                  pickup (FR-REVIEW-01).
+                <div className="rounded-xl border border-[#E5E0D6] bg-white p-5 text-sm text-[#71717A]">
+                  No buyer reviews yet for this lot. Reviews unlock after a completed pickup.
                 </div>
               )}
             </section>
@@ -997,11 +900,12 @@ export default function ListingDetailPage() {
                   </div>
                 </div>
 
-                <div className="mt-3.5 flex items-start gap-2 rounded-lg bg-[#F2EFE9] p-3 text-xs text-[#4B5563]">
-                  <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#162040]" aria-hidden="true" />
+                <div className="mt-3.5 flex items-start gap-2 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] p-3 text-xs text-[#52525B]">
+                  <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#EA580C]" aria-hidden="true" />
                   <span>
-                    Reserving locks {quantity} {quantity === 1 ? "unit" : "units"} exclusively for
-                    10 min &amp; freezes your {formatBDT(totalMinor)} quote (FR-ORDER-04).
+                    Reserve now to lock this {formatBDT(totalMinor)} price (Save{" "}
+                    {formatBDT(Math.max(0, listing.original_price_minor * quantity - totalMinor))})
+                    with a 10-minute exclusive hold.
                   </span>
                 </div>
 
@@ -1009,7 +913,7 @@ export default function ListingDetailPage() {
                   type="button"
                   disabled={!canReserve || reserving}
                   onClick={handleReserve}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#E6484D] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#C9363B] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#667085] cursor-pointer"
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#71717A] cursor-pointer"
                 >
                   <span>
                     {reserving

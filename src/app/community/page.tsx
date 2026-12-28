@@ -241,8 +241,8 @@ export default function CommunityHubPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-semibold tracking-wider text-[#0B7A57] uppercase">
-            Bangladesh Community Hub (FR-COMM-01..04)
+          <p className="font-mono text-xs font-semibold tracking-wider text-[#059669] uppercase">
+            Bangladesh Community Hub
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
             Bangladesh Community Hub &amp; Rescue Tips
@@ -261,7 +261,7 @@ export default function CommunityHubPage() {
             }
             setComposerOpen((o) => !o);
           }}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#162040] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E2954] cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] cursor-pointer"
         >
           {composerOpen ? <X className="h-4 w-4" /> : <PenSquare className="h-4 w-4" />}
           <span>{composerOpen ? "Close Composer" : "Start a Discussion"}</span>

@@ -256,10 +256,10 @@ All deployed browser-to-Vercel, Vercel-to-Supabase, and Vercel-to-SSLCOMMERZ tra
 | ID | Requirement | Priority | Basis / use case |
 |---|---|---|---|
 | FR-FOOD-01 | The system shall restrict surplus food publication to verified `food_business` seller accounts. | Must | Brief / Design, UC-02 |
-| FR-FOOD-02 | The system shall reject food publication when required food fields are absent or invalid, including `pickup_start_at >= pickup_end_at`, `pickup_end_at > suitability_limit_at`, or non-positive unit/portion counts. | Must | Brief / Design, UC-02 |
+| FR-FOOD-02 | The system shall reject food publication when required food fields are absent or invalid, including `pickup_end_at <= NOW()` or `pickup_end_at > suitability_limit_at`, or non-positive unit/portion counts (`pickup_start_at` is auto-set at publish time when omitted). | Must | Brief / Design, UC-02 |
 | FR-FOOD-03 | The system shall publish a valid multi-unit surplus food lot submitted by a verified food business seller with each independent unit initialised as `Available`. | Must | Brief / Design, UC-02 |
 | FR-PRICE-01 | The system shall allow a food business seller to configure one or more time-decay `discount_rules` on a food listing, each defining a unique positive `threshold_minutes` before cutoff and a `discount_percent` within `0.00`–`100.00` whose resulting unit price stays strictly above zero and below `original_price_minor`. | Must | DBMS Reuse, UC-02 |
-| FR-PRICE-02 | The system shall compute the effective per-unit food price dynamically on the server from `original_price_minor` and the active matching lowest-threshold discount rule using server time (`Asia/Dhaka`), updating displayed savings without mutating historical orders. | Must | DBMS Reuse, UC-04 |
+| FR-PRICE-02 | The system shall compute the effective per-unit food price dynamically on the server from `original_price_minor` and the active matching lowest-threshold discount rule using server time (`Asia/Dhaka`), displaying only the current live discounted price to buyers (future decay tiers hidden) without mutating historical orders. | Must | DBMS Reuse, UC-04 |
 | FR-PRICE-03 | The system shall freeze the dynamically computed per-unit price and total order quote (`quoted_amount_minor`, `currency`) at reservation acquisition time (`FR-ORDER-04`) so subsequent time-decay transitions do not alter an active hold or in-flight payment. | Must | DBMS Reuse / Design, UC-05 |
 
 ### 4.3 Event tickets, organizer issuance & eligibility review — Major
@@ -338,7 +338,7 @@ All deployed browser-to-Vercel, Vercel-to-Supabase, and Vercel-to-SSLCOMMERZ tra
 
 | ID | Requirement | Priority | Basis / use case |
 |---|---|---|---|
-| FR-ORDER-06 | The system shall accept collection confirmation of a `Confirmed` food order only when server time is at or after `pickup_start_at` and strictly before `pickup_end_at`. | Must | Brief / Design, UC-06 |
+| FR-ORDER-06 | The system shall accept collection confirmation of a `Confirmed` food order anytime strictly before `pickup_end_at` (deadline-only pickup, with no blocking start-time gate). | Must | Brief / Design, UC-06 |
 | FR-EVENT-02 | The system shall accept fulfilment of a `Confirmed` event-ticket order only via the approved handover method while issuer eligibility remains current and server time is strictly before `transfer_deadline_at`. | Must | Brief / Design, UC-06 |
 | FR-ORDER-07 | The system shall restrict fulfilment confirmation strictly to the authorised actor for the approved channel (listing seller for food pickup; authorised seller/transfer party or admin verifier for ticket/bus handover). | Must | Brief / Design, UC-06 |
 | FR-ORDER-08 | The system shall mark any `Confirmed` unfulfilled order `Missed` at `fulfilment_deadline_at`, including when a blocking exception case is open. | Must | Brief / Design / D6, UC-06 |
@@ -438,7 +438,7 @@ All deployed browser-to-Vercel, Vercel-to-Supabase, and Vercel-to-SSLCOMMERZ tra
 |---|---|---|---|
 | FR-BI-01 | The system shall provide verified sellers with a real-time Business Intelligence dashboard backed by PostgreSQL view `view_seller_analytics` showing total revenue (BDT), active listings, units rescued/sold, completed orders, and average verified rating (with clean zero-state defaults for new sellers). | Should | DBMS Reuse, UC-02, UC-03, UC-08 |
 | FR-ADM-01 | The system shall provide an **Admin Operations Center** displaying live platform KPIs, Seller KYC and Eligibility Review Desk queues, report/exception/refund-review queues, and user account governance controls (`active`, `suspended`, `blocked`) that immediately revoke sessions and block sign-in for suspended or blocked accounts. | Should | DBMS Reuse, UC-07 |
-| FR-ADM-02 | The system shall provide an administrator-only **Demo Data Studio** capable of seeding or resetting curated synthetic demonstration records (`is_demo = true` food lots, event & bus tickets, pending review items, Train NID draft, and community posts) without altering database schema migrations. | Should | DBMS Reuse / Lab Guideline, UC-07 |
+| FR-ADM-02 | The system shall provide an administrator-only **Demo Data Studio** capable of creating fresh Bangladesh-wide demo listings (`create_demo_data`: `is_demo = true` food lots, event & bus tickets), refreshing demo timers (`seed_demo`), and clearing demo data (`clear_demo_data`) in strict FK order without touching non-demo listings or altering database schema migrations. | Should | DBMS Reuse / Lab Guideline, UC-07 |
 
 ### 4.13 Personalized discovery, social & Community Hub — Optional (`Could`)
 
@@ -759,7 +759,7 @@ All **135 checks** below (`TC-01`–`TC-109` preserving all v0.1 IDs + `TC-110`�
 | FR-USER-01 | UC-01 |  | `users` | TC-04 — Request business-seller or admin role via public registration/API; verify denial. | Proposed — Must |
 | FR-USER-02 | UC-01 |  | `users.can_sell_individual` | TC-05 — Self-activate individual reseller access as a buyer and open the ticket/bus submission form. | Proposed — Must |
 | FR-FOOD-01 | UC-02 |  | `food_offer_details` | TC-06 — Submit the same valid food lot from `food_business` and individual reseller accounts; permit only `food_business` to publish. | Proposed — Must |
-| FR-FOOD-02 | UC-02 |  | `food_offer_details` | TC-07 — Omit required food fields; test `pickup_start >= pickup_end` and `pickup_end > suitability_limit`; reject invalid and accept valid window. | Proposed — Must |
+| FR-FOOD-02 | UC-02 |  | `food_offer_details` | TC-07 — Omit required food fields; test `pickup_end_at <= NOW()` and `pickup_end_at > suitability_limit_at`; reject invalid and accept valid deadline with auto-set `pickup_start_at`. | Proposed — Must |
 | FR-FOOD-03 | UC-02 |  | `listings`, `sale_units` | TC-08 — Submit a complete discounted multi-unit food lot with future pickup; verify all `sale_units` appear `Available` in catalogue. | Proposed — Must |
 | FR-EVENT-01 | UC-03 |  | `event_ticket_details`, `eligibility_decisions` | TC-09 — Submit complete event ticket + private proof; verify listing remains private in `pending_review`. | Proposed — Must |
 | FR-VERIFY-01 | UC-03 |  | `eligibility_decisions` | TC-10 — Submit prohibited, unknown-policy, expired, and mismatched Event/Bus fixtures; verify approval refusal. | Proposed — Must |
@@ -779,7 +779,7 @@ All **135 checks** below (`TC-01`–`TC-109` preserving all v0.1 IDs + `TC-110`�
 | FR-PAY-02 | UC-05 |  | `payment_attempts`, `orders` | TC-24 — Submit verified decline while `Held` with time remaining; verify attempt `failed` and order `declined`; verify a late decline cannot overwrite a `Confirmed` order. | Proposed — Must |
 | FR-PAY-03 | UC-05 |  | `payment_attempts` | TC-25 — Attempt checkout initiation at/after expiry and on `declined`, `voided`, and `confirmed` orders; verify refusal. Allow valid `held` order before deadline. | Proposed — Must |
 | FR-PAY-04 | UC-05 |  | `payment_attempts.application_disposition` | TC-26 — Replay the same verified success webhook/simulator outcome before and after expiry; verify `ignored_replay` and exactly one confirmation. | Proposed — Must |
-| FR-ORDER-06 | UC-06 |  | `orders`, `food_offer_details` | TC-27 — As food seller, attempt pickup confirmation before `pickup_start_at`, at start, just before `pickup_end_at`, and at end; accept only `[start, end)`. | Proposed — Must |
+| FR-ORDER-06 | UC-06 |  | `orders`, `food_offer_details` | TC-27 — As food seller, attempt pickup confirmation before `pickup_end_at` and at/after `pickup_end_at`; accept anytime strictly before `pickup_end_at` (deadline-only) and reject at/after `pickup_end_at`. | Proposed — Must |
 | FR-EVENT-02 | UC-06 |  | `orders`, `event_ticket_details` | TC-28 — Attempt wrong-method, revoked, and past-deadline event handovers; accept only timely authorised handover. | Proposed — Must |
 | FR-ORDER-07 | UC-06 |  | `orders` | TC-29 — Verify unrelated seller/buyer is denied fulfilment confirmation while authorised seller/transfer actor succeeds. | Proposed — Must |
 | FR-ORDER-08 | UC-06 |  | `orders` | TC-30 — Advance confirmed unfulfilled food, event, and bus orders past `fulfilment_deadline_at` (including one with `open_blocking` exception); expect `missed`, unchanged paid state, and `sold` allocation. | Proposed — Must |

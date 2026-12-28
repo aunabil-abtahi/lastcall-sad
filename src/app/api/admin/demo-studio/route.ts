@@ -4,7 +4,7 @@ import { getAppConfig, setAppSetting } from "@/lib/config";
 import { query, withTransaction } from "@/lib/db";
 import { handleApiError } from "@/lib/http";
 import { runMaintenanceSweep } from "@/lib/maintenance";
-import { adminDemoStudioSchema } from "@/lib/validators";
+import { adminDemoStudioSchema, normalizeCanonicalRef } from "@/lib/validators";
 
 /**
  * GET /api/admin/demo-studio
@@ -92,6 +92,397 @@ export async function POST(req: NextRequest) {
         action: "run_sweep",
         sweep,
         message: `Maintenance sweep finished: ${sweep.expired_holds} hold(s) expired, ${sweep.released_units} unit(s) released, ${sweep.missed_orders} order(s) marked missed, ${sweep.expired_listings} listing(s) expired.`,
+      });
+    }
+
+    if (parsed.action === "clear_demo_data") {
+      const cleared = await withTransaction(
+        async (client) => {
+          const lstRes = await client.query<{ id: number }>(
+            `SELECT id FROM public.listings WHERE is_demo = TRUE`
+          );
+          const listingIds = lstRes.rows.map((r) => Number(r.id));
+          if (listingIds.length === 0) return { listings: 0, orders: 0 };
+
+          const ordRes = await client.query<{ id: number }>(
+            `SELECT id FROM public.orders WHERE listing_id = ANY($1::BIGINT[])`,
+            [listingIds]
+          );
+          const orderIds = ordRes.rows.map((r) => Number(r.id));
+          if (orderIds.length > 0) {
+            for (const tbl of [
+              "reviews",
+              "exception_cases",
+              "refund_reviews",
+              "ticket_ownership_history",
+              "notifications",
+              "order_events",
+              "payment_attempts",
+              "order_units",
+            ]) {
+              await client.query(
+                `DELETE FROM public.${tbl} WHERE order_id = ANY($1::BIGINT[])`,
+                [orderIds]
+              );
+            }
+          }
+
+          await client.query(
+            `DELETE FROM public.private_evidence WHERE listing_id = ANY($1::BIGINT[])`,
+            [listingIds]
+          );
+          await client.query(
+            `DELETE FROM public.eligibility_decisions WHERE listing_id = ANY($1::BIGINT[])`,
+            [listingIds]
+          );
+          await client.query(
+            `DELETE FROM public.event_ticket_details WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = ANY($1::BIGINT[]))`,
+            [listingIds]
+          );
+          await client.query(
+            `DELETE FROM public.bus_ticket_details WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = ANY($1::BIGINT[]))`,
+            [listingIds]
+          );
+          await client.query(
+            `DELETE FROM public.ticket_ownership_history WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = ANY($1::BIGINT[]))`,
+            [listingIds]
+          );
+          await client.query(
+            `DELETE FROM public.order_units WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = ANY($1::BIGINT[]))`,
+            [listingIds]
+          );
+          await client.query(
+            `DELETE FROM public.sale_units WHERE listing_id = ANY($1::BIGINT[])`,
+            [listingIds]
+          );
+          await client.query(
+            `DELETE FROM public.orders WHERE listing_id = ANY($1::BIGINT[])`,
+            [listingIds]
+          );
+          await client.query(
+            `DELETE FROM public.listings WHERE id = ANY($1::BIGINT[])`,
+            [listingIds]
+          );
+          return { listings: listingIds.length, orders: orderIds.length };
+        },
+        { actorId: authRes.auth.user.id }
+      );
+
+      return NextResponse.json({
+        ok: true,
+        action: "clear_demo_data",
+        cleared,
+        message: `Cleared ${cleared.listings} demo listing(s) and ${cleared.orders} demo order(s). Real user listings were untouched.`,
+      });
+    }
+
+    if (parsed.action === "create_demo_data") {
+      const created = await withTransaction(
+        async (client) => {
+          const locTargets = [
+            ["Dhaka", "Dhanmondi", "Road 27, Dhanmondi 1209"],
+            ["Dhaka", "Gulshan", "Gulshan Avenue, Gulshan 2"],
+            ["Chattogram", "GEC Circle", "CDA Avenue, GEC Circle"],
+            ["Sylhet", "Zindabazar", "Zindabazar Point, Sylhet"],
+          ] as const;
+
+          const locIds = new Map<string, number>();
+          for (const [city, area, addr] of locTargets) {
+            const existingLoc = await client.query<{ id: number }>(
+              `SELECT id FROM public.locations WHERE LOWER(city) = LOWER($1) AND LOWER(area) = LOWER($2) LIMIT 1`,
+              [city, area]
+            );
+            if (existingLoc.rows[0]) {
+              locIds.set(`${city}:${area}`, existingLoc.rows[0].id);
+            } else {
+              const insLoc = await client.query<{ id: number }>(
+                `INSERT INTO public.locations (city, area, address_line) VALUES ($1, $2, $3) RETURNING id`,
+                [city, area, addr]
+              );
+              locIds.set(`${city}:${area}`, insLoc.rows[0].id);
+            }
+          }
+
+          const sellerRes = await client.query<{ id: number; email: string }>(
+            `SELECT id, email FROM public.users WHERE email IN ('food@lastcall.test', 'bakery@lastcall.test', 'events@lastcall.test', 'bus@lastcall.test')`
+          );
+          const sellerByEmail = new Map(sellerRes.rows.map((u) => [u.email, u.id]));
+          const fallbackSeller = sellerRes.rows[0]?.id ?? authRes.auth.user.id;
+          const foodSellerId = sellerByEmail.get("food@lastcall.test") ?? fallbackSeller;
+          const bakerySellerId = sellerByEmail.get("bakery@lastcall.test") ?? foodSellerId;
+          const eventSellerId = sellerByEmail.get("events@lastcall.test") ?? fallbackSeller;
+          const busSellerId = sellerByEmail.get("bus@lastcall.test") ?? fallbackSeller;
+
+          const foodFixtures = [
+            {
+              sellerId: bakerySellerId,
+              locKey: "Dhaka:Gulshan",
+              title: "Artisan Sourdough & Croissant Rescue Box (Demo)",
+              desc: "Freshly baked sourdough loaf, 2 butter croissants, and chocolate Danish.",
+              img: "/images/listings/sourdough_box.jpg",
+              cat: "bakery",
+              orig: 85000,
+              sale: 55000,
+              cutoffMins: 45,
+              units: 4,
+              addr: "Road 71, Gulshan 2, Dhaka",
+            },
+            {
+              sellerId: foodSellerId,
+              locKey: "Dhaka:Dhanmondi",
+              title: "Sultan's Kacchi Biryani & Borhani Pack (Demo)",
+              desc: "Evening surplus kacchi biryani portions sealed hot for quick pickup.",
+              img: "/images/listings/biryani_feast.jpg",
+              cat: "meal",
+              orig: 65000,
+              sale: 39000,
+              cutoffMins: 180,
+              units: 5,
+              addr: "Satmasjid Road, Dhanmondi 27, Dhaka",
+            },
+            {
+              sellerId: foodSellerId,
+              locKey: "Chattogram:GEC Circle",
+              title: "Smoked BBQ Chicken & Naan Platter (Demo)",
+              desc: "Closing-hour grill surplus ready for immediate counter pickup.",
+              img: "/images/listings/bbq_chicken.jpg",
+              cat: "meal",
+              orig: 58000,
+              sale: 34000,
+              cutoffMins: 240,
+              units: 3,
+              addr: "CDA Avenue, GEC Circle, Chattogram",
+            },
+            {
+              sellerId: bakerySellerId,
+              locKey: "Sylhet:Zindabazar",
+              title: "French Eclair & Macaron Assortment (Demo)",
+              desc: "Patisserie counter surplus boxed fresh for evening pickup.",
+              img: "/images/listings/eclair_macaron.jpg",
+              cat: "bakery",
+              orig: 72000,
+              sale: 42000,
+              cutoffMins: 360,
+              units: 4,
+              addr: "Zindabazar Main Road, Sylhet",
+            },
+          ];
+
+          let createdCount = 0;
+
+          for (const f of foodFixtures) {
+            const locId = locIds.get(f.locKey)!;
+            const lst = await client.query<{ id: number }>(
+              `
+              INSERT INTO public.listings (
+                seller_id, location_id, category, title, description, image_url,
+                original_price_minor, sale_price_minor, currency, sales_cutoff_at, listing_status, is_demo
+              )
+              VALUES ($1, $2, 'food', $3, $4, $5, $6, $7, 'BDT', NOW() + ($8::INT * INTERVAL '1 minute'), 'published', TRUE)
+              RETURNING id
+              `,
+              [f.sellerId, locId, f.title, f.desc, f.img, f.orig, f.sale, f.cutoffMins]
+            );
+            const lid = lst.rows[0].id;
+            await client.query(
+              `
+              INSERT INTO public.food_offer_details (
+                listing_id, food_category, portions_per_unit, pickup_start_at,
+                pickup_end_at, suitability_limit_at, pickup_address, dietary_tags
+              )
+              VALUES ($1, $2, 1, NOW() - INTERVAL '5 minutes', NOW() + ($3::INT * INTERVAL '1 minute'), NOW() + ($4::INT * INTERVAL '1 minute'), $5, ARRAY['Halal','Fresh'])
+              `,
+              [lid, f.cat, f.cutoffMins + 15, f.cutoffMins + 90, f.addr]
+            );
+            await client.query(
+              `
+              INSERT INTO public.discount_rules (listing_id, threshold_minutes, discount_percent)
+              VALUES ($1, 180, 35), ($1, 60, 50)
+              `,
+              [lid]
+            );
+            for (let i = 1; i <= f.units; i++) {
+              await client.query(
+                `
+                INSERT INTO public.sale_units (
+                  listing_id, unit_label, unit_status, fulfilment_deadline_at, current_owner_id
+                )
+                VALUES ($1, $2, 'available', NOW() + ($3::INT * INTERVAL '1 minute'), $4)
+                `,
+                [lid, `Box #${i}`, f.cutoffMins + 15, f.sellerId]
+              );
+            }
+            createdCount += 1;
+          }
+
+          const uniqueTag = Date.now().toString(36).toUpperCase();
+          const eventFixtures = [
+            {
+              title: "Dhaka Indie Rock Night — VIP Pass (Demo)",
+              eventName: "Dhaka Indie Rock Night",
+              venue: "ICCB Hall 4, Bashundhara",
+              issuer: "TicketChai",
+              seat: "VIP Row B-12",
+              img: "/images/listings/indie_music_fest.jpg",
+              orig: 180000,
+              sale: 120000,
+              locKey: "Dhaka:Gulshan",
+              ref: `TC-DEMO-${uniqueTag}-1`,
+            },
+            {
+              title: "Tech & Startup Summit Bangladesh — Full Pass (Demo)",
+              eventName: "Tech & Startup Summit Bangladesh",
+              venue: "Bangabandhu International Conference Center",
+              issuer: "EventHub BD",
+              seat: "Delegate Pass #44",
+              img: "/images/listings/tech_summit.jpg",
+              orig: 150000,
+              sale: 95000,
+              locKey: "Dhaka:Dhanmondi",
+              ref: `EH-DEMO-${uniqueTag}-2`,
+            },
+          ];
+
+          for (const ev of eventFixtures) {
+            const locId = locIds.get(ev.locKey)!;
+            const { issuerSlug, canonicalRefHash } = normalizeCanonicalRef(ev.issuer, ev.ref);
+            const lst = await client.query<{ id: number }>(
+              `
+              INSERT INTO public.listings (
+                seller_id, location_id, category, title, description, image_url,
+                original_price_minor, sale_price_minor, currency, sales_cutoff_at, listing_status, is_demo
+              )
+              VALUES ($1, $2, 'event_ticket', $3, $4, $5, $6, $7, 'BDT', NOW() + INTERVAL '6 hours', 'published', TRUE)
+              RETURNING id
+              `,
+              [eventSellerId, locId, ev.title, `Verified transferable pass for ${ev.eventName}.`, ev.img, ev.orig, ev.sale]
+            );
+            const lid = lst.rows[0].id;
+            const su = await client.query<{ id: number }>(
+              `
+              INSERT INTO public.sale_units (
+                listing_id, unit_label, unit_status, fulfilment_deadline_at, eligibility_expires_at,
+                issuer_slug, canonical_ref_hash, current_owner_id
+              )
+              VALUES ($1, $2, 'available', NOW() + INTERVAL '7 hours', NOW() + INTERVAL '7 hours', $3, $4, $5)
+              RETURNING id
+              `,
+              [lid, ev.seat, issuerSlug, canonicalRefHash, eventSellerId]
+            );
+            await client.query(
+              `
+              INSERT INTO public.event_ticket_details (
+                sale_unit_id, issuer_name, event_name, venue_name, event_start_at,
+                seat_or_tier, transfer_deadline_at, permitted_handover_method, ticket_code_private
+              )
+              VALUES ($1, $2, $3, $4, NOW() + INTERVAL '8 hours', $5, NOW() + INTERVAL '7 hours', 'Official issuer portal name reassignment', $6)
+              `,
+              [su.rows[0].id, ev.issuer, ev.eventName, ev.venue, ev.seat, ev.ref]
+            );
+            await client.query(
+              `
+              INSERT INTO public.eligibility_decisions (
+                listing_id, reviewer_id, decision, issuer_source, observed_status,
+                permitted_handover_method, eligibility_expires_at, reason
+              )
+              VALUES ($1, $2, 'approved', $3, 'Verified transferable pass', 'Official issuer portal name reassignment', NOW() + INTERVAL '7 hours', 'Demo seeded verified event ticket.')
+              `,
+              [lid, authRes.auth.user.id, ev.issuer]
+            );
+            createdCount += 1;
+          }
+
+          const busFixtures = [
+            {
+              title: "Green Line AC Business — Dhaka → Cox's Bazar (Demo)",
+              operator: "Green Line Paribahan",
+              coach: "GL-402",
+              origin: "Dhaka",
+              dest: "Cox's Bazar",
+              boarding: "Counter 3, Arambagh, Dhaka",
+              coachClass: "AC Business",
+              seat: "B-4",
+              orig: 200000,
+              sale: 165000,
+              locKey: "Dhaka:Dhanmondi",
+              ref: `GL-DEMO-${uniqueTag}-1`,
+            },
+            {
+              title: "Desh Travels AC Sleeper — Dhaka → Sylhet (Demo)",
+              operator: "Desh Travels",
+              coach: "DT-218",
+              origin: "Dhaka",
+              dest: "Sylhet",
+              boarding: "Mohakhali Terminal Counter 2, Dhaka",
+              coachClass: "AC Sleeper",
+              seat: "C-2",
+              orig: 140000,
+              sale: 99000,
+              locKey: "Sylhet:Zindabazar",
+              ref: `DT-DEMO-${uniqueTag}-2`,
+            },
+          ];
+
+          for (const b of busFixtures) {
+            const locId = locIds.get(b.locKey)!;
+            const { issuerSlug, canonicalRefHash } = normalizeCanonicalRef(b.operator, b.ref);
+            const lst = await client.query<{ id: number }>(
+              `
+              INSERT INTO public.listings (
+                seller_id, location_id, category, title, description, image_url,
+                original_price_minor, sale_price_minor, currency, sales_cutoff_at, listing_status, is_demo
+              )
+              VALUES ($1, $2, 'bus_ticket', $3, $4, NULL, $5, $6, 'BDT', NOW() + INTERVAL '5 hours', 'published', TRUE)
+              RETURNING id
+              `,
+              [busSellerId, locId, b.title, `${b.operator} ${b.coachClass} seat ${b.seat} transfer.`, b.orig, b.sale]
+            );
+            const lid = lst.rows[0].id;
+            const su = await client.query<{ id: number }>(
+              `
+              INSERT INTO public.sale_units (
+                listing_id, unit_label, unit_status, fulfilment_deadline_at, eligibility_expires_at,
+                issuer_slug, canonical_ref_hash, current_owner_id
+              )
+              VALUES ($1, $2, 'available', NOW() + INTERVAL '6 hours', NOW() + INTERVAL '6 hours', $3, $4, $5)
+              RETURNING id
+              `,
+              [lid, `Seat ${b.seat} (${b.coachClass})`, issuerSlug, canonicalRefHash, busSellerId]
+            );
+            await client.query(
+              `
+              INSERT INTO public.bus_ticket_details (
+                sale_unit_id, operator_name, coach_number, origin_city, destination_city,
+                boarding_point, departure_at, coach_class, seat_number,
+                transfer_deadline_at, permitted_handover_method, booking_pnr_private
+              )
+              VALUES ($1, $2, $3, $4, $5, $6, NOW() + INTERVAL '7 hours', $7, $8, NOW() + INTERVAL '6 hours', 'Counter seat reassignment', $9)
+              `,
+              [su.rows[0].id, b.operator, b.coach, b.origin, b.dest, b.boarding, b.coachClass, b.seat, b.ref]
+            );
+            await client.query(
+              `
+              INSERT INTO public.eligibility_decisions (
+                listing_id, reviewer_id, decision, issuer_source, observed_status,
+                permitted_handover_method, eligibility_expires_at, reason
+              )
+              VALUES ($1, $2, 'approved', $3, 'Verified transferable seat', 'Counter seat reassignment', NOW() + INTERVAL '6 hours', 'Demo seeded verified bus ticket.')
+              `,
+              [lid, authRes.auth.user.id, b.operator]
+            );
+            createdCount += 1;
+          }
+
+          return createdCount;
+        },
+        { actorId: authRes.auth.user.id }
+      );
+
+      return NextResponse.json({
+        ok: true,
+        action: "create_demo_data",
+        createdCount: created,
+        message: `Seeded ${created} fresh demo listings across Dhaka, Chattogram, and Sylhet (4 food lots, 2 events, 2 bus tickets).`,
       });
     }
 

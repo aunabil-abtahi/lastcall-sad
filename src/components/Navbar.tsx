@@ -111,15 +111,15 @@ export function Navbar() {
                     href={item.href}
                     className={`relative whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                       active
-                        ? "text-[#162040] font-semibold"
-                        : "text-[#4B5563] hover:bg-[#F2EFE9]/70 hover:text-[#162040]"
+                        ? "text-[#EA580C] font-semibold"
+                        : "text-[#52525B] hover:bg-[#FFF7ED] hover:text-[#18181B]"
                     }`}
                   >
                     {item.label}
                     {active && (
                       <span
                         aria-hidden="true"
-                        className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#162040]"
+                        className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#EA580C]"
                       />
                     )}
                   </Link>
@@ -131,15 +131,15 @@ export function Navbar() {
                   href="/seller/dashboard"
                   className={`relative whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                     isActive("/seller")
-                      ? "text-[#162040] font-semibold"
-                      : "text-[#4B5563] hover:bg-[#F2EFE9]/70 hover:text-[#162040]"
+                      ? "text-[#EA580C] font-semibold"
+                      : "text-[#52525B] hover:bg-[#FFF7ED] hover:text-[#18181B]"
                   }`}
                 >
                   Seller Studio
                   {isActive("/seller") && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#162040]"
+                      className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#EA580C]"
                     />
                   )}
                 </Link>
@@ -188,7 +188,7 @@ export function Navbar() {
                 {canSell && (
                   <Link
                     href="/seller/listings/new"
-                    className="hidden shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg bg-[#162040] px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#1E2954] lg:inline-flex"
+                    className="hidden shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg bg-[#EA580C] px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] lg:inline-flex"
                   >
                     <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>List an Item</span>
@@ -324,7 +324,7 @@ export function Navbar() {
                 </Link>
                 <Link
                   href="/register"
-                  className="hidden rounded-lg bg-[#162040] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1E2954] sm:inline-flex"
+                  className="hidden rounded-lg bg-[#EA580C] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] sm:inline-flex"
                 >
                   Join Free
                 </Link>

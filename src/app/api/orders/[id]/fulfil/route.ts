@@ -123,17 +123,10 @@ export async function POST(
           );
           const food = foodRes.rows[0];
           if (food) {
-            const startMs = new Date(food.pickup_start_at).getTime();
             const endMs = new Date(food.pickup_end_at).getTime();
-            if (nowMs < startMs) {
-              throw Object.assign(
-                new Error("Food pickup window has not opened yet (FR-ORDER-06)."),
-                { httpStatus: 409 }
-              );
-            }
             if (nowMs >= endMs) {
               throw Object.assign(
-                new Error("Food pickup window has already closed (FR-ORDER-06)."),
+                new Error("Food pickup deadline has already passed (FR-ORDER-06)."),
                 { httpStatus: 409 }
               );
             }

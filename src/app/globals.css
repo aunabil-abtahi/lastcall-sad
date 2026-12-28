@@ -1,30 +1,34 @@
 @import "tailwindcss";
 
 @theme {
-  /* Core Canvas & Surface Palette — Dhaka Night-Market Editorial × Boarding-Pass Utility */
-  --color-alabaster: #FAF8F5;
+  /* Core Canvas & Surface Palette — LastCall Orange × Warm Cream */
+  --color-alabaster: #FFFBF7;
   --color-surface: #FFFFFF;
-  --color-linen: #F2EFE9;
+  --color-linen: #F5EFE6;
   --color-stone: #E5E0D6;
 
-  /* Trust Chrome — Deep Harbor Navy */
+  /* Brand & Trust Chrome — LastCall Orange + Deep Harbor Navy */
+  --color-brand: #EA580C;
+  --color-brand-hover: #C2410C;
+  --color-brand-tint: #FFF7ED;
+  --color-brand-border: #FED7AA;
   --color-navy: #162040;
   --color-navy-elevated: #1E2954;
 
   /* Semantic Urgency, Transit & Verification Accents */
-  --color-coral: #E6484D;
-  --color-coral-ink: #B9282E;
-  --color-coral-tint: #FDECEC;
-  --color-ochre: #C97A10;
-  --color-ochre-ink: #8A5106;
-  --color-ochre-tint: #FEF6E6;
-  --color-emerald: #0B7A57;
-  --color-emerald-tint: #E9F7F1;
+  --color-coral: #DC2626;
+  --color-coral-ink: #B91C1C;
+  --color-coral-tint: #FEF2F2;
+  --color-ochre: #D97706;
+  --color-ochre-ink: #92400E;
+  --color-ochre-tint: #FFFBEB;
+  --color-emerald: #059669;
+  --color-emerald-tint: #ECFDF5;
 
   /* Typography Ink Hierarchy */
-  --color-ink: #162040;
-  --color-ink-secondary: #4B5568;
-  --color-ink-muted: #646B7A;
+  --color-ink: #18181B;
+  --color-ink-secondary: #52525B;
+  --color-ink-muted: #71717A;
 
   /* Font Families (wired via next/font/google in app/layout.tsx) */
   --font-display: var(--font-bricolage-grotesque), "Bricolage Grotesque", var(--font-noto-sans-bengali), "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
@@ -34,8 +38,8 @@
 
 :root {
   color-scheme: light;
-  background-color: #FAF8F5;
-  color: #111827;
+  background-color: #FFFBF7;
+  color: #18181B;
 }
 
 html,

@@ -217,6 +217,55 @@ export default function AdminDemoStudioPage() {
     }
   };
 
+  const handleCreateDemoData = async () => {
+    setBusyAction("create_demo_data");
+    setError(null);
+    setToast(null);
+    try {
+      const res = await apiFetch<{ message: string; createdCount: number }>(
+        "/api/admin/demo-studio",
+        {
+          method: "POST",
+          json: { action: "create_demo_data" },
+        }
+      );
+      setToast(res.message);
+      await loadStudio();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to seed fresh demo listings.");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleClearDemoData = async () => {
+    if (
+      !window.confirm(
+        "Clear all demo listings and their demo orders? Non-demo listings will remain untouched."
+      )
+    ) {
+      return;
+    }
+    setBusyAction("clear_demo_data");
+    setError(null);
+    setToast(null);
+    try {
+      const res = await apiFetch<{ message: string }>(
+        "/api/admin/demo-studio",
+        {
+          method: "POST",
+          json: { action: "clear_demo_data" },
+        }
+      );
+      setToast(res.message);
+      await loadStudio();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to clear demo data.");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const completedChecklistCount = Object.values(checkedSteps).filter(Boolean).length;
 
   return (
@@ -375,6 +424,34 @@ export default function AdminDemoStudioPage() {
             <button
               type="button"
               disabled={busyAction !== null}
+              onClick={() => void handleCreateDemoData()}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#EA580C] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] disabled:opacity-50 cursor-pointer"
+            >
+              <Database className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {busyAction === "create_demo_data"
+                  ? "Seeding Demo Listings..."
+                  : "Seed Fresh Demo Listings"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => void handleRefreshDemoData()}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#162040] bg-white px-5 py-2.5 text-sm font-semibold text-[#162040] transition-colors hover:bg-[#F2EFE9] disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {busyAction === "seed_demo"
+                  ? "Refreshing Timers..."
+                  : "Refresh Demo Timers"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={busyAction !== null}
               onClick={() => void handleRunSweep()}
               className="inline-flex items-center gap-2 rounded-lg bg-[#0B7A57] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#096347] disabled:opacity-50 cursor-pointer"
             >
@@ -387,14 +464,11 @@ export default function AdminDemoStudioPage() {
             <button
               type="button"
               disabled={busyAction !== null}
-              onClick={() => void handleRefreshDemoData()}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#162040] bg-white px-5 py-2.5 text-sm font-semibold text-[#162040] transition-colors hover:bg-[#F2EFE9] disabled:opacity-50 cursor-pointer"
+              onClick={() => void handleClearDemoData()}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#E6484D]/45 bg-[#FDECEC] px-5 py-2.5 text-sm font-semibold text-[#B9282E] transition-colors hover:bg-[#FAD6D6] disabled:opacity-50 cursor-pointer"
             >
-              <Database className="h-4 w-4" aria-hidden="true" />
               <span>
-                {busyAction === "seed_demo"
-                  ? "Refreshing Fixtures..."
-                  : "Refresh Demo Fixture Windows"}
+                {busyAction === "clear_demo_data" ? "Clearing Demo Data..." : "Clear Demo Data"}
               </span>
             </button>
           </div>

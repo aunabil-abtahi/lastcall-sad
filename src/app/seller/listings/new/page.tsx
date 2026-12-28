@@ -140,7 +140,6 @@ function ListingStudioInner() {
   const [foodSaleBdt, setFoodSaleBdt] = useState<string>("390");
   const [foodUnitCount, setFoodUnitCount] = useState<string>("4");
   const [foodPortions, setFoodPortions] = useState<string>("1");
-  const [foodPickupStart, setFoodPickupStart] = useState<string>(() => toLocalInput(30));
   const [foodPickupEnd, setFoodPickupEnd] = useState<string>(() => toLocalInput(180));
   const [foodSalesCutoff, setFoodSalesCutoff] = useState<string>(() => toLocalInput(165));
   const [foodSuitability, setFoodSuitability] = useState<string>(() => toLocalInput(240));
@@ -284,19 +283,18 @@ function ListingStudioInner() {
     if (saleMinor <= 0 || saleMinor >= origMinor) {
       errors.sale = "Base sale price must be > ৳0 and strictly below Original BDT (FR-LIST-01).";
     }
-    const s = new Date(foodPickupStart).getTime();
     const e = new Date(foodPickupEnd).getTime();
     const c = new Date(foodSalesCutoff).getTime();
     const suit = new Date(foodSuitability).getTime();
-    if (!Number.isNaN(s) && !Number.isNaN(e) && s >= e) {
-      errors.pickupEnd = "Pickup end must be strictly after pickup start (FR-FOOD-02).";
+    if (!Number.isNaN(e) && e <= Date.now()) {
+      errors.pickupEnd = "Pickup deadline must be in the future.";
     }
     if (!Number.isNaN(e) && !Number.isNaN(suit) && e > suit) {
       errors.suitability =
-        "Pickup end cannot exceed food suitability limit (pickup_end <= suitability_limit, FR-FOOD-02).";
+        "Pickup deadline cannot exceed food suitability limit.";
     }
     if (!Number.isNaN(c) && !Number.isNaN(e) && c > e) {
-      errors.cutoff = "Sales cutoff cannot exceed pickup end deadline (FR-LIST-06).";
+      errors.cutoff = "Sales cutoff cannot exceed pickup deadline.";
     }
     const seen = new Set<number>();
     for (const tier of discountTiers) {
@@ -320,7 +318,6 @@ function ListingStudioInner() {
   }, [
     foodOriginalBdt,
     foodSaleBdt,
-    foodPickupStart,
     foodPickupEnd,
     foodSalesCutoff,
     foodSuitability,
@@ -432,7 +429,6 @@ function ListingStudioInner() {
         fd.append("unit_count", String(Number(foodUnitCount)));
         fd.append("food_category", foodCategory);
         fd.append("portions_per_unit", String(Number(foodPortions)));
-        fd.append("pickup_start_at", new Date(foodPickupStart).toISOString());
         fd.append("pickup_end_at", new Date(foodPickupEnd).toISOString());
         fd.append("suitability_limit_at", new Date(foodSuitability).toISOString());
         fd.append("pickup_address", foodPickupAddress.trim());
@@ -459,7 +455,6 @@ function ListingStudioInner() {
             unit_count: Number(foodUnitCount),
             food_category: foodCategory,
             portions_per_unit: Number(foodPortions),
-            pickup_start_at: new Date(foodPickupStart).toISOString(),
             pickup_end_at: new Date(foodPickupEnd).toISOString(),
             suitability_limit_at: new Date(foodSuitability).toISOString(),
             pickup_address: foodPickupAddress.trim(),
@@ -1044,35 +1039,26 @@ function ListingStudioInner() {
                   </div>
                 </div>
 
-                {/* Pickup & Suitability Windows (FR-FOOD-02) */}
+                {/* Pickup & Suitability Deadlines */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="food-start"
-                      className="block text-xs font-semibold text-[#162040]"
-                    >
-                      Pickup Start (+06:00) *
-                    </label>
-                    <input
-                      id="food-start"
-                      type="datetime-local"
-                      value={foodPickupStart}
-                      onChange={(e) => setFoodPickupStart(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 font-mono text-xs focus:border-[#162040] focus:bg-white focus:outline-none"
-                    />
-                  </div>
                   <div>
                     <label
                       htmlFor="food-end"
                       className="block text-xs font-semibold text-[#162040]"
                     >
-                      Pickup End / Fulfilment Deadline (+06:00) *
+                      Pickup Deadline (+06:00) *
                     </label>
                     <input
                       id="food-end"
                       type="datetime-local"
                       value={foodPickupEnd}
-                      onChange={(e) => setFoodPickupEnd(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFoodPickupEnd(val);
+                        if (new Date(val).getTime() > new Date(foodSuitability).getTime()) {
+                          setFoodSuitability(val);
+                        }
+                      }}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 font-mono text-xs focus:border-[#162040] focus:bg-white focus:outline-none"
                     />
                     <InlineFieldError message={foodValidation.pickupEnd} />

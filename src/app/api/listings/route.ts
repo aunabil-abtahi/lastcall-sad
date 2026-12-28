@@ -286,7 +286,7 @@ export async function POST(req: NextRequest) {
               listingId,
               parsed.food_category,
               parsed.portions_per_unit,
-              parsed.pickup_start_at,
+              parsed.pickup_start_at ?? new Date(Date.now() - 60_000).toISOString(),
               parsed.pickup_end_at,
               parsed.suitability_limit_at,
               parsed.pickup_address,

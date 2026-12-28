@@ -65,10 +65,10 @@ export default function AdminOverviewPage() {
           </button>
           <Link
             href="/admin/demo-studio"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#162040] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E2954] sm:text-sm"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#EA580C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C2410C] sm:text-sm"
           >
             <FlaskConical className="h-4 w-4" aria-hidden="true" />
-            <span>Open Academic Demo Studio</span>
+            <span>Demo Seeder &amp; Studio</span>
           </Link>
         </div>
       }

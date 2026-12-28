@@ -155,21 +155,21 @@ export function TicketStubCard({
         } px-4 pt-3.5 pb-4`}
       >
         <div className="mb-3 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-[#0B7A57]/25 bg-[#E9F7F1] px-2.5 py-1 text-[11px] font-semibold text-[#0B7A57]">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-[#059669]/25 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-semibold text-[#059669]">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{isBus ? "Admin Verified Transfer" : "Verified Custody Chain"}</span>
+            <span>{isBus ? "Admin Verified Transfer" : "Verified Ticket Transfer"}</span>
           </span>
-          <span className="font-mono text-[11px] text-[#667085] tabular-nums">
-            1 discrete unit
+          <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
+            1 ticket available
           </span>
         </div>
 
         <div className="flex items-end justify-between gap-3">
           <div className="flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold leading-none text-[#162040] tabular-nums">
+            <span className="font-mono text-2xl font-bold leading-none text-[#18181B] tabular-nums">
               {formatBDT(listing.effective_price_minor || listing.sale_price_minor)}
             </span>
-            <span className="font-mono text-xs text-[#667085] line-through tabular-nums">
+            <span className="font-mono text-xs text-[#71717A] line-through tabular-nums">
               {formatBDT(listing.original_price_minor)}
             </span>
           </div>
@@ -178,10 +178,8 @@ export function TicketStubCard({
             href={`/listings/${listing.id}`}
             className={`inline-flex items-center justify-center rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
               !isAvailable
-                ? "border border-[#E5E0D6] bg-[#F2EFE9] text-[#667085]"
-                : isBus
-                  ? "bg-[#E6484D] text-white hover:bg-[#C9363B]"
-                  : "bg-[#162040] text-white hover:bg-[#1E2954]"
+                ? "border border-[#E5E0D6] bg-[#F5EFE6] text-[#71717A]"
+                : "bg-[#EA580C] text-white hover:bg-[#C2410C]"
             }`}
           >
             {!isAvailable ? "Unavailable" : isBus ? "Reserve Seat" : "Reserve Pass"}

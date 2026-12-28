@@ -91,8 +91,8 @@ export default function SellerSalesPage() {
       });
       setToast(
         order.listing_category === "event_ticket" || order.listing_category === "bus_ticket"
-          ? `Order #ORD-${order.id} fulfilled and ownership custody sealed in ticket_ownership_history (FR-TCKT-02 / FR-BUS-03).`
-          : `Order #ORD-${order.id} pickup confirmed and marked Fulfilled (FR-ORDER-12).`
+          ? `Order #ORD-${order.id} fulfilled and ticket ownership transferred to the buyer.`
+          : `Order #ORD-${order.id} pickup confirmed and marked Fulfilled.`
       );
       await loadOrders();
     } catch (err) {
@@ -113,8 +113,8 @@ export default function SellerSalesPage() {
 
   return (
     <SellerShell
-      title="Seller Order Fulfilment Desk"
-      subtitle="Verify in-person food pickups and authorized Event / Intercity Bus counter handovers before deadlines (FR-ORDER-06..14, FR-BUS-03)."
+      title="Seller Orders & Handover"
+      subtitle="Verify in-person food pickups and authorized Event / Intercity Bus counter handovers before deadlines."
       actions={
         <button
           type="button"
@@ -238,8 +238,8 @@ export default function SellerSalesPage() {
                         {order.unit_labels?.length ? ` (${order.unit_labels.join(", ")})` : ""}
                       </span>
                       <span>
-                        Frozen Total:{" "}
-                        <strong className="font-mono text-[#0B7A57] tabular-nums">
+                        Order Total:{" "}
+                        <strong className="font-mono text-[#059669] tabular-nums">
                           {formatBDTExact(order.quoted_amount_minor)}
                         </strong>
                       </span>
@@ -331,7 +331,7 @@ export default function SellerSalesPage() {
                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E6484D]/50 bg-[#FDECEC] px-4 py-2.5 text-xs font-semibold text-[#B9282E] cursor-not-allowed"
                       >
                         <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                        <span>Fulfilment Blocked (SRS D6 Exception Open)</span>
+                        <span>Fulfilment Blocked (Admin Review Open)</span>
                       </button>
                     )}
 
@@ -350,7 +350,7 @@ export default function SellerSalesPage() {
                     <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#E6484D]" aria-hidden="true" />
                     <div>
                       <p className="font-semibold text-[#B9282E]">
-                        SRS D6 Blocking Exception Case Active — Fulfilment Frozen (FR-ORDER-14)
+                        Handover Paused — Admin Review Active
                       </p>
                       <p className="mt-0.5">
                         An administrator upheld a report affecting this paid order. Pickup /
