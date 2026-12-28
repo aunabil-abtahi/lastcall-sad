@@ -423,12 +423,12 @@ export async function POST(req: NextRequest) {
             await client.query(
               `
               INSERT INTO public.eligibility_decisions (
-                listing_id, reviewer_id, decision, issuer_source, observed_status,
+                sale_unit_id, listing_id, reviewer_id, decision, issuer_source, observed_status,
                 permitted_handover_method, eligibility_expires_at, reason
               )
-              VALUES ($1, $2, 'approved', $3, 'Verified transferable pass', 'Official issuer portal name reassignment', NOW() + INTERVAL '7 hours', 'Demo seeded verified event ticket.')
+              VALUES ($1, $2, $3, 'approved', $4, 'Verified transferable pass', 'Official issuer portal name reassignment', NOW() + INTERVAL '7 hours', 'Sample seeded verified event ticket.')
               `,
-              [lid, authRes.auth.user.id, ev.issuer]
+              [su.rows[0].id, lid, authRes.auth.user.id, ev.issuer]
             );
             createdCount += 1;
           }
@@ -504,12 +504,12 @@ export async function POST(req: NextRequest) {
             await client.query(
               `
               INSERT INTO public.eligibility_decisions (
-                listing_id, reviewer_id, decision, issuer_source, observed_status,
+                sale_unit_id, listing_id, reviewer_id, decision, issuer_source, observed_status,
                 permitted_handover_method, eligibility_expires_at, reason
               )
-              VALUES ($1, $2, 'approved', $3, 'Verified transferable seat', 'Counter seat reassignment', NOW() + INTERVAL '6 hours', 'Demo seeded verified bus ticket.')
+              VALUES ($1, $2, $3, 'approved', $4, 'Verified transferable seat', 'Counter seat reassignment', NOW() + INTERVAL '6 hours', 'Sample seeded verified bus ticket.')
               `,
-              [lid, authRes.auth.user.id, b.operator]
+              [su.rows[0].id, lid, authRes.auth.user.id, b.operator]
             );
             createdCount += 1;
           }
