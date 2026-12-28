@@ -50,7 +50,7 @@ const CHECKLIST_ITEMS = [
   "1. Issuer / Operator Identified & Active",
   "2. Unused Booking / Ownership Evidence Valid",
   "3. Issuer / Operator Permits Name / Counter Transfer (No NID Lock)",
-  "4. Transfer Cutoff <= Event Start / Bus Departure (FR-LIST-10)",
+  "4. Transfer Cutoff <= Event Start / Bus Departure",
   "5. Canonical Reference Hash Unique — No Active/Sold Duplicate",
   "6. Supported Handover Channel & Evidence Documented",
 ];
@@ -192,11 +192,11 @@ export default function AdminEligibilityDeskPage() {
     setToast(null);
 
     if (reason.trim().length < 3) {
-      setError("Mandatory Decision Reason (min 3 characters) is required for audit trail (FR-VERIFY-03).");
+      setError("Mandatory Decision Reason (min 3 characters) is required for the audit trail.");
       return;
     }
     if (decision === "approved" && !allChecksPassed) {
-      setError("All 6 Eligibility Verification Checklist points must pass before publishing live (FR-VERIFY-01).");
+      setError("All 6 Eligibility Verification Checklist points must pass before publishing live.");
       return;
     }
 
@@ -232,9 +232,9 @@ export default function AdminEligibilityDeskPage() {
 
   return (
     <AdminShell
-      title="Entitlement Eligibility Review Desk"
-      subtitle="3-pane Event Ticket & Intercity Bus verification desk backed by Private Evidence Vault (NFR-PRIV-01) and Canonical Duplicate Guard (FR-EVENT-03 / FR-BUS-02)."
-      eyebrow="ADMIN REVIEW DESK · PRIVATE EVIDENCE VAULT & CANONICAL DUPLICATE GUARD"
+      title="Ticket Eligibility Review"
+      subtitle="3-pane Event Ticket & Intercity Bus verification desk backed by the Private Evidence Vault and Duplicate Ticket Guard."
+      eyebrow="ADMIN REVIEW DESK · PRIVATE EVIDENCE VAULT"
       actions={
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-[#C97A10]/40 bg-[#FEF6E6] px-3 py-1 font-mono text-xs font-semibold text-[#8A5106] tabular-nums">
@@ -396,7 +396,7 @@ export default function AdminEligibilityDeskPage() {
                     <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#E6484D]" aria-hidden="true" />
                     <div>
                       <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#B9282E]">
-                        CANONICAL OPAQUE REF DUPLICATE WARNING (FR-EVENT-03 / FR-BUS-02)
+                        DUPLICATE TICKET REFERENCE WARNING
                       </p>
                       <p className="mt-1 leading-relaxed">
                         {selectedItem.duplicate_warning.reason}
@@ -557,7 +557,7 @@ export default function AdminEligibilityDeskPage() {
                 <div className="flex items-center justify-between gap-2 border-b border-white/15 px-4 py-3">
                   <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
                     <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>PRIVATE EVIDENCE VAULT (NFR-PRIV-01) · ADMIN REVIEWERS ONLY</span>
+                    <span>PRIVATE EVIDENCE VAULT · ADMIN REVIEWERS ONLY</span>
                   </div>
                   <Eye className="h-4 w-4 text-white/70" aria-hidden="true" />
                 </div>

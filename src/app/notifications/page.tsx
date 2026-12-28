@@ -80,7 +80,7 @@ export default function NotificationsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-xs font-semibold tracking-wider text-[#667085] uppercase">
-            In-App Confirmation Notices (FR-NOTIFY-01)
+            In-App Confirmation Notices
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
             Notifications

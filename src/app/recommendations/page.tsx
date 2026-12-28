@@ -45,7 +45,7 @@ export default function RecommendationsPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-xs font-semibold tracking-wider text-[#C97A10] uppercase">
-            4-Tier Discovery Engine (FR-RECOM-01)
+            Personalized Discovery
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
             For You in Bangladesh

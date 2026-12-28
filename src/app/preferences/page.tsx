@@ -105,7 +105,7 @@ export default function PreferencesPage() {
     <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 space-y-6">
       <div>
         <p className="font-mono text-xs font-semibold tracking-wider text-[#667085] uppercase">
-          Personalization Controls (FR-RECOM-01)
+          Personalization Controls
         </p>
         <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
           Discovery Preferences

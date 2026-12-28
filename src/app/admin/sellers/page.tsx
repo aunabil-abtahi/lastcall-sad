@@ -78,7 +78,7 @@ export default function AdminSellersKycPage() {
     const reason = (reasons[seller.id] ?? "").trim();
     if (action === "reject" && reason.length < 3) {
       setError(
-        `Enter a mandatory rejection reason (min 3 chars) before rejecting ${seller.business_name || seller.full_name} (FR-SELLER-02).`
+        `Enter a mandatory rejection reason (min 3 chars) before rejecting ${seller.business_name || seller.full_name}.`
       );
       return;
     }
@@ -111,7 +111,7 @@ export default function AdminSellersKycPage() {
   return (
     <AdminShell
       title="Seller KYC Verification Desk"
-      subtitle="Vet commercial Food Business, Event Organizer, Intercity Bus Operator, and Individual Reseller applications (FR-SELLER-01..03)."
+      subtitle="Vet commercial Food Business, Event Organizer, Intercity Bus Operator, and Individual Reseller applications."
       actions={
         <button
           type="button"

@@ -62,7 +62,7 @@ export default function AdminAuditLogsPage() {
   return (
     <AdminShell
       title="Immutable Database Audit Logs"
-      subtitle="Inspect PL/pgSQL trigger-captured JSONB before/after diffs across listings, sale_units, and seller_profiles with attributable actor IDs (NFR-INT-02)."
+      subtitle="Inspect database trigger-captured JSONB before/after diffs across listings, sale_units, and seller_profiles with attributable actor IDs."
       actions={
         <button
           type="button"

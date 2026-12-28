@@ -24,14 +24,14 @@ export default function TermsAndCompliancePage() {
         </Link>
 
         <p className="mt-4 font-mono text-xs font-semibold tracking-wider text-[#0B7A57] uppercase">
-          Academic Baseline · SRS v0.2 · UIU CSE 3412 SAD Lab
+          LastCall Bangladesh · Marketplace Policies &amp; Guidelines
         </p>
         <h1 className="mt-1 font-display text-3xl font-bold text-[#162040] sm:text-4xl">
           Compliance, Transfer Rules &amp; Terms of Service
         </h1>
         <p className="mt-2 text-sm text-[#4B5563]">
-          Authoritative policy summary governing LastCall&apos;s three live Dhaka &amp; Bangladesh
-          workflows, regulatory exclusions, and dual-mode sandbox payment reconciliation.
+          Policy summary governing LastCall&apos;s marketplace categories, ticket transfer rules,
+          and payment protection across Bangladesh.
         </p>
       </div>
 
@@ -80,7 +80,7 @@ export default function TermsAndCompliancePage() {
 
           <div className="rounded-xl border border-[#C97A10]/40 bg-[#FEF6E6]/65 p-4 space-y-2">
             <p className="font-mono text-xs font-bold text-[#8A5106] uppercase">
-              Draft-Only / Publication Blocked (FR-LIST-03)
+              Draft-Only / Publication Blocked
             </p>
             <ul className="space-y-1.5 text-sm text-[#713F12]">
               <li>
@@ -107,14 +107,13 @@ export default function TermsAndCompliancePage() {
 
         <ul className="space-y-2.5 text-sm text-[#4B5563]">
           <li>
-            <strong>No Real Fiat Settlement:</strong> Checkout runs exclusively against{" "}
-            <strong>SSLCOMMERZ Sandbox V4</strong> and the built-in{" "}
-            <strong>Academic Payment Simulator</strong> using exact integer BDT minor units (paisa).
+            <strong>Protected Sandbox Checkout:</strong> Payments run through{" "}
+            <strong>SSLCOMMERZ Sandbox</strong> and our built-in{" "}
+            <strong>Test Payment Sandbox</strong> using exact BDT minor units (paisa).
           </li>
           <li>
-            <strong>Atomic Holds &amp; Frozen Quotes (FR-ORDER-04):</strong> Acquiring a reservation
-            locks units exclusively via PostgreSQL row locking (<code className="font-mono text-xs">SELECT ... FOR UPDATE</code>)
-            for up to 10 minutes (capped by sales cutoff) and freezes the dynamic BDT price.
+            <strong>Exclusive Holds &amp; Locked Prices:</strong> Acquiring a reservation
+            locks units exclusively for up to 10 minutes (capped by sales cutoff) and locks in the current BDT price.
           </li>
           <li>
             <strong>Terminal Verified Decline (Decision D2):</strong> A verified payment decline
@@ -150,14 +149,14 @@ export default function TermsAndCompliancePage() {
               Ticket custody shows as <strong>Pending Handover</strong> while an order is Payment
               Verified (<code className="font-mono">confirmed</code>) and appends to the immutable{" "}
               <code className="font-mono">ticket_ownership_history</code> ledger strictly upon{" "}
-              <strong>Fulfilled</strong> handover (FR-BUS-03 / FR-TCKT-02).
+              <strong>Fulfilled</strong> handover.
             </p>
           </div>
 
           <div className="rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] p-4 space-y-1.5">
             <p className="flex items-center gap-1.5 font-semibold text-[#162040]">
               <Lock className="h-4 w-4 text-[#162040]" aria-hidden="true" />
-              <span>Private Evidence Isolation (NFR-PRIV-01)</span>
+              <span>Private Evidence Isolation</span>
             </p>
             <p className="text-xs leading-relaxed">
               Seller KYC documents, booking PNRs, raw ticket barcodes, and canonical duplicate hashes
@@ -168,15 +167,12 @@ export default function TermsAndCompliancePage() {
         </div>
       </section>
 
-      {/* Academic Attribution */}
       <div className="rounded-2xl border border-[#E5E0D6] bg-[#F2EFE9] p-5 text-xs text-[#4B5563]">
         <p className="font-semibold text-[#162040]">
-          Academic Prototype Attribution — LastCall SRS v0.2
+          LastCall Bangladesh Marketplace
         </p>
         <p className="mt-1">
-          United International University (UIU) · CSE 3412 System Analysis &amp; Design Lab (Section
-          B, Fall 2026) · Team SAD-APJ (Ahanaf Abtahi · Shawli Sharmin Prionti · Shahriar Alom Joy).
-          All seed accounts, Bangladesh kitchens, concerts, and coach PNRs are synthetic academic fixtures.
+          Operated for time-sensitive surplus food rescue and verified ticket transfers across Bangladesh.
         </p>
       </div>
     </div>

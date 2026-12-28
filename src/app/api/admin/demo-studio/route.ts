@@ -1,8 +1,10 @@
+import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getAppConfig, setAppSetting } from "@/lib/config";
 import { query, withTransaction } from "@/lib/db";
 import { handleApiError } from "@/lib/http";
+import { revalidateImpactStats } from "@/lib/impact-stats";
 import { runMaintenanceSweep } from "@/lib/maintenance";
 import { adminDemoStudioSchema, normalizeCanonicalRef } from "@/lib/validators";
 
@@ -44,6 +46,21 @@ export async function GET(req: NextRequest) {
       serverNow: nowRes.rows[0]?.now ?? new Date().toISOString(),
     });
   } catch (err) {
+    const pgErr = err as { code?: string; constraint?: string; detail?: string; message?: string };
+    if (pgErr && typeof pgErr.code === "string") {
+      console.error("[admin/demo-studio] POST DB error:", {
+        code: pgErr.code,
+        constraint: pgErr.constraint,
+        detail: pgErr.detail,
+        message: pgErr.message,
+      });
+      return NextResponse.json(
+        {
+          error: `Database error (${pgErr.code}${pgErr.constraint ? ` / ${pgErr.constraint}` : ""}): ${pgErr.detail || pgErr.message || "Operation failed."}`,
+        },
+        { status: 500 }
+      );
+    }
     return handleApiError(err);
   }
 }
@@ -101,15 +118,27 @@ export async function POST(req: NextRequest) {
           const lstRes = await client.query<{ id: number }>(
             `SELECT id FROM public.listings WHERE is_demo = TRUE`
           );
-          const listingIds = lstRes.rows.map((r) => Number(r.id));
-          if (listingIds.length === 0) return { listings: 0, orders: 0 };
+          const demoListingIds = lstRes.rows.map((r) => Number(r.id));
+          if (demoListingIds.length === 0) return { listings: 0, orders: 0 };
+
+          const unitRes = await client.query<{ id: number }>(
+            `SELECT id FROM public.sale_units WHERE listing_id = ANY($1::BIGINT[])`,
+            [demoListingIds]
+          );
+          const demoUnitIds = unitRes.rows.map((r) => Number(r.id));
 
           const ordRes = await client.query<{ id: number }>(
             `SELECT id FROM public.orders WHERE listing_id = ANY($1::BIGINT[])`,
-            [listingIds]
+            [demoListingIds]
           );
-          const orderIds = ordRes.rows.map((r) => Number(r.id));
-          if (orderIds.length > 0) {
+          const demoOrderIds = ordRes.rows.map((r) => Number(r.id));
+
+          await client.query(
+            `DELETE FROM public.reports WHERE listing_id = ANY($1::BIGINT[]) OR order_id = ANY($2::BIGINT[])`,
+            [demoListingIds, demoOrderIds]
+          );
+
+          if (demoOrderIds.length > 0) {
             for (const tbl of [
               "reviews",
               "exception_cases",
@@ -122,57 +151,69 @@ export async function POST(req: NextRequest) {
             ]) {
               await client.query(
                 `DELETE FROM public.${tbl} WHERE order_id = ANY($1::BIGINT[])`,
-                [orderIds]
+                [demoOrderIds]
               );
             }
           }
 
           await client.query(
             `DELETE FROM public.private_evidence WHERE listing_id = ANY($1::BIGINT[])`,
-            [listingIds]
+            [demoListingIds]
           );
           await client.query(
             `DELETE FROM public.eligibility_decisions WHERE listing_id = ANY($1::BIGINT[])`,
-            [listingIds]
+            [demoListingIds]
           );
-          await client.query(
-            `DELETE FROM public.event_ticket_details WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = ANY($1::BIGINT[]))`,
-            [listingIds]
-          );
-          await client.query(
-            `DELETE FROM public.bus_ticket_details WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = ANY($1::BIGINT[]))`,
-            [listingIds]
-          );
-          await client.query(
-            `DELETE FROM public.ticket_ownership_history WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = ANY($1::BIGINT[]))`,
-            [listingIds]
-          );
-          await client.query(
-            `DELETE FROM public.order_units WHERE sale_unit_id IN (SELECT id FROM public.sale_units WHERE listing_id = ANY($1::BIGINT[]))`,
-            [listingIds]
-          );
+
+          if (demoUnitIds.length > 0) {
+            for (const tbl of [
+              "event_ticket_details",
+              "bus_ticket_details",
+              "ticket_ownership_history",
+              "order_units",
+            ]) {
+              await client.query(
+                `DELETE FROM public.${tbl} WHERE sale_unit_id = ANY($1::BIGINT[])`,
+                [demoUnitIds]
+              );
+            }
+          }
+
+          for (const tbl of [
+            "food_offer_details",
+            "discount_rules",
+            "draft_entitlement_details",
+          ]) {
+            await client.query(
+              `DELETE FROM public.${tbl} WHERE listing_id = ANY($1::BIGINT[])`,
+              [demoListingIds]
+            );
+          }
+
           await client.query(
             `DELETE FROM public.sale_units WHERE listing_id = ANY($1::BIGINT[])`,
-            [listingIds]
+            [demoListingIds]
           );
           await client.query(
             `DELETE FROM public.orders WHERE listing_id = ANY($1::BIGINT[])`,
-            [listingIds]
+            [demoListingIds]
           );
           await client.query(
             `DELETE FROM public.listings WHERE id = ANY($1::BIGINT[])`,
-            [listingIds]
+            [demoListingIds]
           );
-          return { listings: listingIds.length, orders: orderIds.length };
+          return { listings: demoListingIds.length, orders: demoOrderIds.length };
         },
         { actorId: authRes.auth.user.id }
       );
+
+      revalidateImpactStats();
 
       return NextResponse.json({
         ok: true,
         action: "clear_demo_data",
         cleared,
-        message: `Cleared ${cleared.listings} demo listing(s) and ${cleared.orders} demo order(s). Real user listings were untouched.`,
+        message: `Cleared ${cleared.listings} sample listing(s) and ${cleared.orders} sample order(s). Live user listings were untouched.`,
       });
     }
 
@@ -315,7 +356,7 @@ export async function POST(req: NextRequest) {
             createdCount += 1;
           }
 
-          const uniqueTag = Date.now().toString(36).toUpperCase();
+          const uniqueTag = crypto.randomBytes(4).toString("hex").toUpperCase();
           const eventFixtures = [
             {
               title: "Dhaka Indie Rock Night — VIP Pass (Demo)",
@@ -609,6 +650,21 @@ export async function POST(req: NextRequest) {
       message: `Demo Data Studio refreshed ${refreshed} demo listing windows (including urgent <60m Sourdough lot) with zero disruption to sold units.`,
     });
   } catch (err) {
+    const pgErr = err as { code?: string; constraint?: string; detail?: string; message?: string };
+    if (pgErr && typeof pgErr.code === "string") {
+      console.error("[admin/demo-studio] POST DB error:", {
+        code: pgErr.code,
+        constraint: pgErr.constraint,
+        detail: pgErr.detail,
+        message: pgErr.message,
+      });
+      return NextResponse.json(
+        {
+          error: `Database error (${pgErr.code}${pgErr.constraint ? ` / ${pgErr.constraint}` : ""}): ${pgErr.detail || pgErr.message || "Operation failed."}`,
+        },
+        { status: 500 }
+      );
+    }
     return handleApiError(err);
   }
 }

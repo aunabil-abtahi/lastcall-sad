@@ -119,7 +119,7 @@ export default function DigitalTicketWalletPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-xs font-semibold tracking-wider text-[#667085] uppercase">
-            Digital Ticket Wallet · Verified Custody (FR-WALLET-01)
+            Digital Ticket Wallet · Verified Custody
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
             Event &amp; Intercity Bus Passes
@@ -374,7 +374,7 @@ export default function DigitalTicketWalletPage() {
                         <Clock className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
                         3. Pending authorised handover before{" "}
                         {formatDhakaDateTime(activeLedgerPass.fulfilment_deadline_at)} · Custody
-                        transfer seals ONLY upon Fulfilled handover (FR-BUS-03 / FR-TCKT-02)
+                        transfer seals ONLY upon Fulfilled handover
                       </span>
                       <StatusBadge status={activeLedgerPass.custody_status} />
                     </div>

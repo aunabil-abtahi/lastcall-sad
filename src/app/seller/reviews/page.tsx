@@ -56,7 +56,7 @@ export default function SellerReviewsPage() {
   return (
     <SellerShell
       title="Verified Buyer Reviews"
-      subtitle="Post-fulfilment 1–5 star ratings and optional pickup photos exclusively from verified purchasing buyers (FR-REVIEW-01 · view_listing_reviews)."
+      subtitle="Post-fulfilment 1–5 star ratings and optional pickup photos exclusively from verified purchasing buyers."
     >
       {error && <ErrorBanner message={error} onRetry={() => void loadReviews()} className="mb-6" />}
 
@@ -146,7 +146,7 @@ export default function SellerReviewsPage() {
         ) : reviews.length === 0 ? (
           <EmptyState
             title="No verified buyer reviews yet"
-            description="Buyers can submit at most one verified rating and pickup photo after their order reaches Fulfilled status (FR-REVIEW-01)."
+            description="Buyers can submit at most one verified rating and pickup photo after their order reaches Fulfilled status."
             icon={<MessageSquareQuote className="h-5 w-5" aria-hidden="true" />}
           />
         ) : (

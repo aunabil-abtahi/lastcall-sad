@@ -163,7 +163,7 @@ function CheckoutDualModeContent() {
       });
     } else if (paymentCallbackStatus === "replayed") {
       setActionNotice({
-        title: "Duplicate gateway callback handled idempotently (FR-PAY-04)",
+        title: "Duplicate gateway callback handled idempotently",
         message: "Your order state was already recorded — no duplicate charge or mutation applied.",
       });
     }
@@ -212,7 +212,7 @@ function CheckoutDualModeContent() {
         title: "SSLCOMMERZ Sandbox credentials not configured on this server",
         message:
           res.fallbackHint ||
-          "Use the Academic Payment Simulator below to exercise all 5 SRS payment outcomes against the exact same server reconciliation pipeline.",
+          "Use the Test Payment Sandbox below to exercise all 5 payment outcomes against the server reconciliation pipeline.",
       });
       await loadOrder();
     } catch (err) {
@@ -251,12 +251,12 @@ function CheckoutDualModeContent() {
 
       if (res.replayed) {
         setActionNotice({
-          title: "Idempotent Webhook Replay Confirmed (FR-PAY-04)",
+          title: "Idempotent Webhook Replay Confirmed",
           message: `Duplicate callback for key ${res.attempt.idempotency_key} returned prior disposition (${res.disposition}) with zero double charge.`,
         });
       } else if (res.refundReview) {
         setActionNotice({
-          title: `Refund Review #${res.refundReview.id} Opened (D3)`,
+          title: `Refund Review #${res.refundReview.id} Opened`,
           message:
             "Verified late/excess funds were logged for Admin Refund Review without changing order state or restocking units.",
         });
@@ -268,11 +268,11 @@ function CheckoutDualModeContent() {
         });
       } else if (scenario === "verified_decline") {
         setActionError(
-          "Verified Decline (D2): This order is now terminally Declined and eligible units were released. Acquire a fresh reservation to retry."
+          "Verified Decline: This order is now terminally Declined and eligible units were released. Acquire a fresh reservation to retry."
         );
       } else if (scenario === "hold_expiry") {
         setActionError(
-          "Hold Expired (FR-ORDER-13): Unpaid hold closed and eligible units released back to the marketplace."
+          "Hold Expired: Unpaid hold closed and eligible units released back to the marketplace."
         );
       }
 
@@ -460,7 +460,7 @@ function CheckoutDualModeContent() {
               </button>
             </section>
 
-            {/* MODE 2: Collapsed-by-default Academic SRS Simulator & Audit Trace */}
+            {/* MODE 2: Collapsed-by-default Test Payment Sandbox & Activity Log */}
             {showSimulator && (
               <section className="rounded-2xl border border-[#C97A10]/60 bg-white overflow-hidden">
                 <button
@@ -472,10 +472,10 @@ function CheckoutDualModeContent() {
                   <div className="flex flex-wrap items-center gap-2.5">
                     <FlaskConical className="h-5 w-5 text-[#C97A10]" aria-hidden="true" />
                     <span className="font-display text-base font-bold text-[#162040]">
-                      Academic SRS Simulator &amp; Audit Trace
+                      Test Payment Sandbox &amp; Activity Log
                     </span>
                     <span className="rounded-md border border-[#C97A10]/40 bg-[#FEF6E6] px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-[#8A5106] uppercase">
-                      SIMULATION MODE
+                      SANDBOX MODE
                     </span>
                   </div>
                   <ChevronDown
@@ -490,8 +490,8 @@ function CheckoutDualModeContent() {
                   <div className="space-y-6 border-t border-[#E5E0D6] p-5 sm:p-6">
                     <div>
                       <p className="text-sm text-[#4B5563]">
-                        Exercise all 5 repeatable SRS payment &amp; reconciliation edge cases directly through
-                        the authoritative server state machine (FR-PAY-01..14).
+                        Exercise all 5 repeatable payment &amp; reconciliation outcomes directly through
+                        the server state machine.
                       </p>
 
                       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -532,7 +532,7 @@ function CheckoutDualModeContent() {
                         <div className="flex items-center gap-2">
                           <Terminal className="h-4 w-4 text-[#162040]" aria-hidden="true" />
                           <h3 className="font-display text-sm font-bold text-[#162040]">
-                            Live OrderEvent Audit Log (NFR-AUD-01)
+                            Order Activity Log
                           </h3>
                         </div>
                         <span className="font-mono text-[11px] font-semibold text-[#0B7A57] tabular-nums">
@@ -629,7 +629,7 @@ function CheckoutDualModeContent() {
 
               <div className="flex items-center gap-2 rounded-lg border border-[#0B7A57]/25 bg-[#E9F7F1] px-3 py-2 text-xs font-semibold text-[#0B7A57]">
                 <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Quote Frozen at Reservation (FR-ORDER-04)</span>
+                <span>Price Locked at Reservation</span>
               </div>
 
               <div className="space-y-2 border-t border-[#E5E0D6] pt-3 text-sm">

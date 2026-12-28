@@ -206,7 +206,7 @@ function ListingStudioInner() {
   const [trainOriginalBdt, setTrainOriginalBdt] = useState<string>("855");
   const [trainSaleBdt, setTrainSaleBdt] = useState<string>("680");
   const [trainDesc, setTrainDesc] = useState<string>(
-    "Academic draft-only record demonstrating Bangladesh Railway NID verification policy lock."
+    "Draft-only record subject to Bangladesh Railway NID verification policy."
   );
 
   // --- TAB 5: COUPONS & GIFT VOUCHERS (DRAFT-ONLY) ---
@@ -281,7 +281,7 @@ function ListingStudioInner() {
     const saleMinor = bdtToMinor(foodSaleBdt);
     if (origMinor <= 0) errors.original = "Original price must be greater than ৳0.";
     if (saleMinor <= 0 || saleMinor >= origMinor) {
-      errors.sale = "Base sale price must be > ৳0 and strictly below Original BDT (FR-LIST-01).";
+      errors.sale = "Base sale price must be > ৳0 and strictly below Original BDT.";
     }
     const e = new Date(foodPickupEnd).getTime();
     const c = new Date(foodSalesCutoff).getTime();
@@ -310,7 +310,7 @@ function ListingStudioInner() {
       }
       seen.add(m);
       if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) {
-        errors.tiers = "Tier discount must be strictly between 0% and 100% (FR-PRICE-01).";
+        errors.tiers = "Tier discount must be strictly between 0% and 100%.";
         break;
       }
     }
@@ -330,16 +330,16 @@ function ListingStudioInner() {
     const orig = bdtToMinor(evOriginalBdt);
     const sale = bdtToMinor(evSaleBdt);
     if (sale <= 0 || sale >= orig) {
-      errors.sale = "Sale price must be strictly lower than original BDT (FR-LIST-01).";
+      errors.sale = "Sale price must be strictly lower than original BDT.";
     }
     const start = new Date(evStartAt).getTime();
     const td = new Date(evTransferDeadline).getTime();
     const cutoff = new Date(evSalesCutoff).getTime();
     if (!Number.isNaN(td) && !Number.isNaN(start) && td > start) {
-      errors.transfer = "Transfer deadline cannot exceed event start time (FR-LIST-10).";
+      errors.transfer = "Transfer deadline cannot exceed event start time.";
     }
     if (!Number.isNaN(cutoff) && !Number.isNaN(td) && cutoff > td) {
-      errors.cutoff = "Sales cutoff cannot exceed transfer deadline (FR-LIST-06).";
+      errors.cutoff = "Sales cutoff cannot exceed transfer deadline.";
     }
     return errors;
   }, [evOriginalBdt, evSaleBdt, evStartAt, evTransferDeadline, evSalesCutoff]);
@@ -350,7 +350,7 @@ function ListingStudioInner() {
     const orig = bdtToMinor(busOriginalBdt);
     const sale = bdtToMinor(busSaleBdt);
     if (sale <= 0 || sale >= orig) {
-      errors.sale = "Sale price must be strictly lower than original BDT (FR-LIST-01).";
+      errors.sale = "Sale price must be strictly lower than original BDT.";
     }
     if (busOrigin.trim().toLowerCase() === busDestination.trim().toLowerCase()) {
       errors.route = "Origin city and destination city must be distinct.";
@@ -359,10 +359,10 @@ function ListingStudioInner() {
     const td = new Date(busTransferDeadline).getTime();
     const cutoff = new Date(busSalesCutoff).getTime();
     if (!Number.isNaN(td) && !Number.isNaN(dep) && td > dep) {
-      errors.transfer = "Counter transfer cutoff cannot exceed bus departure time (FR-LIST-10).";
+      errors.transfer = "Counter transfer cutoff cannot exceed bus departure time.";
     }
     if (!Number.isNaN(cutoff) && !Number.isNaN(td) && cutoff > td) {
-      errors.cutoff = "Sales cutoff cannot exceed counter transfer cutoff (FR-LIST-06).";
+      errors.cutoff = "Sales cutoff cannot exceed counter transfer cutoff.";
     }
     return errors;
   }, [
@@ -666,7 +666,7 @@ function ListingStudioInner() {
             passenger_nid_restriction: "Bangladesh Railway Mandatory NID / Birth Registration Match",
           },
           compliance_note:
-            "Blocked from live publication per Bangladesh Railway mandatory NID passenger verification (FR-LIST-03 / FR-TRANS-03).",
+            "Blocked from live publication per Bangladesh Railway mandatory NID passenger verification.",
         },
       });
       setCreatedListing(res.listing);
@@ -704,7 +704,7 @@ function ListingStudioInner() {
             validity_end_at: new Date(voucherExpiry).toISOString(),
           },
           compliance_note:
-            "Saved as Draft-Only merchant entitlement record (Could scope — FR-COUPON-01 / FR-VOUCHER-01; live publication disabled by FR-LIST-03).",
+            "Saved as Draft-Only merchant entitlement record; live publication is disabled.",
         },
       });
       setCreatedListing(res.listing);
@@ -817,7 +817,7 @@ function ListingStudioInner() {
               ? `Multi-unit stock (${createdListing.total_units} units) is now live on the Dhaka marketplace.`
               : createdListing.listing_status === "pending_review"
                 ? "Private evidence is sealed in the private-evidence bucket awaiting Admin Eligibility Review."
-                : "Record stored privately in Draft state. Publication remains blocked per SRS FR-LIST-03."
+                : "Record stored privately in Draft state. Publication remains blocked."
           }
           code={`LISTING #${createdListing.id} · STATUS: ${createdListing.listing_status.toUpperCase()}`}
           onDismiss={() => setCreatedListing(null)}
@@ -834,7 +834,7 @@ function ListingStudioInner() {
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E0D6] pb-4">
                 <div>
                   <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#0B7A57]">
-                    PUBLISH SURPLUS FOOD LOT · FR-FOOD-01..03 / FR-PRICE-01..03
+                    PUBLISH SURPLUS FOOD LOT
                   </p>
                   <h2 className="mt-0.5 font-display text-xl font-bold text-[#162040]">
                     New Multi-Unit Food Rescue Lot
@@ -852,7 +852,7 @@ function ListingStudioInner() {
               {!canPublishFood && (
                 <div className="mt-4 rounded-xl border border-[#C97A10]/45 bg-[#FEF6E6] p-4 text-sm text-[#713F12]">
                   <p className="font-semibold text-[#8A5106]">
-                    Commercial Food Business KYC Required (FR-FOOD-01)
+                    Commercial Food Business KYC Required
                   </p>
                   <p className="mt-1 text-xs">
                     Only verified <code className="font-mono">food_business</code> accounts may
@@ -1068,7 +1068,7 @@ function ListingStudioInner() {
                       htmlFor="food-cutoff"
                       className="block text-xs font-semibold text-[#162040]"
                     >
-                      Sales Cutoff (&lt;= Pickup End, FR-LIST-06) *
+                      Sales Cutoff (&lt;= Pickup Deadline) *
                     </label>
                     <input
                       id="food-cutoff"
@@ -1084,7 +1084,7 @@ function ListingStudioInner() {
                       htmlFor="food-suitability"
                       className="block text-xs font-semibold text-[#162040]"
                     >
-                      Food Suitability Limit (&gt;= Pickup End, FR-FOOD-02) *
+                      Food Suitability Limit (&gt;= Pickup Deadline) *
                     </label>
                     <input
                       id="food-suitability"
@@ -1103,7 +1103,7 @@ function ListingStudioInner() {
                     <div className="flex items-center gap-2">
                       <Clock className="h-4 w-4 text-[#162040]" aria-hidden="true" />
                       <h3 className="text-sm font-bold text-[#162040]">
-                        Dynamic Time-Decay Discount Tiers (FR-PRICE-01)
+                        Dynamic Time-Decay Discount Tiers
                       </h3>
                     </div>
                     <button
@@ -1118,8 +1118,7 @@ function ListingStudioInner() {
                   </div>
                   <p className="mt-1 text-xs text-[#667085]">
                     Server automatically steps down the unit price as remaining minutes before
-                    sales cutoff drop below each threshold; price freezes upon buyer hold
-                    (FR-PRICE-03).
+                    sales cutoff drop below each threshold; price freezes upon buyer hold.
                   </p>
 
                   <div className="mt-3 space-y-2.5">
@@ -1303,14 +1302,14 @@ function ListingStudioInner() {
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E0D6] pb-4">
                 <div>
                   <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#C97A10]">
-                    EVENT TICKET ENTITLEMENT · FR-EVENT-01..03 / FR-LIST-09..10
+                    EVENT TICKET SUBMISSION
                   </p>
                   <h2 className="mt-0.5 font-display text-xl font-bold text-[#162040]">
                     Submit Event Ticket for Admin Eligibility Review
                   </h2>
                   <p className="mt-0.5 text-xs text-[#667085]">
-                    Creates 1 discrete sale_unit in Pending Review. Canonical ticket serial is
-                    SHA-256 hashed server-side to block duplicates (FR-EVENT-03).
+                    Creates 1 verified ticket unit in Pending Review. Canonical ticket serial is
+                    hashed server-side to block duplicates.
                   </p>
                 </div>
                 <StatusBadge status="pending_review" label="Requires Admin Review" />
@@ -1534,7 +1533,7 @@ function ListingStudioInner() {
                 <div className="rounded-xl border border-[#162040]/25 bg-[#162040] p-4 text-white">
                   <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
                     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Sealed Private Evidence Vault · NFR-PRIV-01 (Never Public)</span>
+                    <span>Sealed Private Evidence Vault (Never Public)</span>
                   </div>
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -1551,7 +1550,7 @@ function ListingStudioInner() {
                         className="mt-1 w-full rounded-lg border border-white/20 bg-white/10 px-3 py-2 font-mono text-xs text-white placeholder:text-white/50 focus:border-white focus:outline-none"
                       />
                       <p className="mt-1 text-[11px] text-white/70">
-                        Normalized &amp; SHA-256 hashed for duplicate resale blocking (FR-EVENT-03).
+                        Normalized &amp; hashed for duplicate resale blocking.
                       </p>
                     </div>
                     <div>
@@ -1667,14 +1666,14 @@ function ListingStudioInner() {
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E0D6] pb-4">
                 <div>
                   <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#C97A10]">
-                    INTERCITY BUS ENTITLEMENT · FR-BUS-01..03 / FR-TRANS-01 / FR-LIST-10
+                    INTERCITY BUS TICKET SUBMISSION
                   </p>
                   <h2 className="mt-0.5 font-display text-xl font-bold text-[#162040]">
                     Submit Intercity Bus Ticket for Admin Review
                   </h2>
                   <p className="mt-0.5 text-xs text-[#667085]">
                     Verified Bangladesh intercity coach transfers via operator counter reassignment.
-                    PNR is hashed privately for canonical duplicate protection (FR-BUS-02).
+                    PNR is hashed privately for duplicate protection.
                   </p>
                 </div>
                 <StatusBadge status="pending_review" label="Requires Admin Review" />
@@ -1936,7 +1935,7 @@ function ListingStudioInner() {
                 <div className="rounded-xl border border-[#162040]/25 bg-[#162040] p-4 text-white">
                   <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
                     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Private PNR Evidence Vault · FR-BUS-02 / NFR-PRIV-01</span>
+                    <span>Private PNR Evidence Vault</span>
                   </div>
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -2047,7 +2046,7 @@ function ListingStudioInner() {
                   </div>
                   <div>
                     <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#B9282E]">
-                      BANGLADESH RAILWAY MANDATORY NID PASSENGER VERIFICATION · FR-LIST-03 / FR-TRANS-03
+                      BANGLADESH RAILWAY MANDATORY NID PASSENGER VERIFICATION
                     </p>
                     <h2 className="mt-0.5 font-display text-lg font-bold text-[#162040]">
                       Train Ticket Live Publication is Strictly Blocked
@@ -2055,12 +2054,8 @@ function ListingStudioInner() {
                     <p className="mt-1 text-xs leading-relaxed text-[#7F1D1D] sm:text-sm">
                       Bangladesh Railway e-tickets bind every seat to the travelling passenger&apos;s
                       NID or Birth Registration number with on-board identity verification and no
-                      authorized reassignment API. Both PostgreSQL constraint{" "}
-                      <code className="rounded bg-white/80 px-1 py-0.5 font-mono text-[11px]">
-                        chk_listings_draft_only_categories
-                      </code>{" "}
-                      and the server API enforce <strong>Draft-Only</strong> storage for academic
-                      demonstration (`FR-TRANS-02`).
+                      authorized reassignment API. Train tickets are restricted to{" "}
+                      <strong>Draft-Only</strong> storage and cannot be published live.
                     </p>
                   </div>
                 </div>
@@ -2204,7 +2199,7 @@ function ListingStudioInner() {
 
                 <div>
                   <label htmlFor="tr-desc" className="block text-xs font-semibold text-[#162040]">
-                    Academic Compliance Note
+                    Compliance Note
                   </label>
                   <textarea
                     id="tr-desc"
@@ -2230,7 +2225,7 @@ function ListingStudioInner() {
                     type="button"
                     disabled
                     aria-disabled="true"
-                    title="Blocked by Bangladesh Railway NID verification policy (FR-LIST-03 / FR-TRANS-03)"
+                    title="Blocked by Bangladesh Railway NID verification policy"
                     className="inline-flex items-center gap-2 rounded-lg border border-[#E5E0D6] bg-[#F2EFE9] px-5 py-2.5 text-sm font-semibold text-[#667085] cursor-not-allowed"
                   >
                     <Lock className="h-4 w-4" aria-hidden="true" />
@@ -2252,13 +2247,11 @@ function ListingStudioInner() {
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#C97A10]" aria-hidden="true" />
                   <div>
                     <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#8A5106]">
-                      DRAFT-ONLY MERCHANT ENTITLEMENT · FR-COUPON-01 / FR-VOUCHER-01 / FR-LIST-03
+                      DRAFT-ONLY MERCHANT ENTITLEMENT
                     </p>
                     <p className="mt-1 text-xs text-[#713F12]">
-                      Coupons and Gift Vouchers are saved in{" "}
-                      <code className="font-mono">draft_entitlement_details</code> as Could-scope
-                      records. Live publication remains blocked until merchant balance-check APIs
-                      are approved.
+                      Coupons and Gift Vouchers are saved in draft storage. Live publication
+                      remains blocked until merchant balance-check APIs are approved.
                     </p>
                   </div>
                 </div>
@@ -2483,7 +2476,7 @@ function ListingStudioInner() {
                     className="inline-flex items-center gap-2 rounded-lg border border-[#E5E0D6] bg-[#F2EFE9] px-5 py-2.5 text-sm font-semibold text-[#667085] cursor-not-allowed"
                   >
                     <Lock className="h-4 w-4" aria-hidden="true" />
-                    <span>Live Publication Blocked (FR-LIST-03)</span>
+                    <span>Live Publication Blocked</span>
                   </button>
                 </div>
               </div>
@@ -2505,8 +2498,8 @@ function ListingStudioInner() {
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-[#7F1D1D]">
               Bangladesh Railway enforces mandatory NID / Birth Registration matching between ticket
-              holder and boarding passenger. Live resale is blocked by platform policy (FR-LIST-03 /
-              FR-TRANS-03). Train records remain Draft-Only for academic evaluation.
+              holder and boarding passenger. Live resale is blocked by platform policy, and train
+              records remain Draft-Only.
             </p>
             <button
               type="button"

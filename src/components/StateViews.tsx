@@ -252,8 +252,7 @@ export function NidComplianceCallout({
             Intercity bus operators (Green Line, Hanif, Shyamoli, Desh Travels) permit authorised counter
             name reassignment prior to departure. By contrast, Bangladesh Railway e-tickets legally bind
             each seat to the passenger&apos;s NID or Birth Registration number with on-board identity checks,
-            so Train Tickets remain strictly <strong>Draft-Only</strong> and cannot be published on LastCall
-            (SRS FR-LIST-03 &amp; FR-TRANS-03).
+            so Train Tickets remain strictly <strong>Draft-Only</strong> and cannot be published on LastCall.
           </p>
         </div>
       </div>

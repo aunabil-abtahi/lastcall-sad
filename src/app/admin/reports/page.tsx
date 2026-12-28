@@ -82,7 +82,7 @@ export default function AdminReportsPage() {
 
       if (action === "uphold_withdraw") {
         setToast(
-          `Report #RPT-${rep.id} UPHELD: Listing withdrawn, ${outcome.voidedHolds} unpaid hold(s) voided (FR-ADMIN-03), and ${outcome.openedExceptions} SRS D6 Exception Case(s) opened on paid orders (FR-ADMIN-06).`
+          `Report #RPT-${rep.id} UPHELD: Listing withdrawn, ${outcome.voidedHolds} unpaid hold(s) voided, and ${outcome.openedExceptions} blocking Exception Case(s) opened on paid orders.`
         );
       } else if (action === "dismiss") {
         setToast(`Report #RPT-${rep.id} dismissed with recorded audit note.`);
@@ -108,7 +108,7 @@ export default function AdminReportsPage() {
   return (
     <AdminShell
       title="Moderation Report Triage Queue"
-      subtitle="Investigate user-filed listing, community post, and seller reports. Upholding a listing report withdraws unsold stock, voids unpaid holds, and opens SRS D6 blocking exceptions on paid orders."
+      subtitle="Investigate user-filed listing, community post, and seller reports. Upholding a listing report withdraws unsold stock, voids unpaid holds, and opens blocking exceptions on paid orders."
       actions={
         <button
           type="button"
@@ -171,7 +171,7 @@ export default function AdminReportsPage() {
       ) : filtered.length === 0 ? (
         <EmptyState
           title="No moderation reports in this filter"
-          description="Abuse or authenticity reports filed by buyers or community members appear here without modifying paid orders until upheld (FR-ADMIN-05)."
+          description="Abuse or authenticity reports filed by buyers or community members appear here without modifying paid orders until upheld."
           icon={<Flag className="h-5 w-5" aria-hidden="true" />}
         />
       ) : (

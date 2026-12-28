@@ -75,7 +75,7 @@ export default function CreateEventPage() {
 
     const parsedDate = new Date(eventStartAt);
     if (Number.isNaN(parsedDate.getTime()) || parsedDate.getTime() <= Date.now()) {
-      setError("Event start date and time must be strictly in the future (FR-TCKT-01).");
+      setError("Event start date and time must be strictly in the future.");
       return;
     }
 
@@ -108,7 +108,7 @@ export default function CreateEventPage() {
   return (
     <SellerShell
       title="Create Structured Event"
-      subtitle="Verified Event Organizers can register upcoming Dhaka & Bangladesh events to issue verified serialized tickets (FR-TCKT-01)."
+      subtitle="Verified Event Organizers can register upcoming Bangladesh events to issue verified serialized tickets."
       requireCommercialTypes={["event_organizer"]}
     >
       {error && <ErrorBanner message={error} className="mb-6" />}
@@ -129,7 +129,7 @@ export default function CreateEventPage() {
           className="rounded-2xl border border-[#E5E0D6] bg-white p-6 lg:col-span-7"
         >
           <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#C97A10]">
-            EVENT ISSUANCE CONTRACT · FR-TCKT-01
+            EVENT ISSUANCE
           </p>
           <h2 className="mt-1 font-display text-xl font-bold text-[#162040]">
             New Upcoming Event
@@ -216,8 +216,7 @@ export default function CreateEventPage() {
                 className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 font-mono text-sm text-[#111827] focus:border-[#162040] focus:bg-white focus:outline-none"
               />
               <p className="mt-1 text-xs text-[#667085]">
-                Tickets linked to this event must enforce transfer_deadline_at &lt;= event_start_at
-                (FR-LIST-10).
+                Tickets linked to this event must have a transfer deadline on or before the event start time.
               </p>
             </div>
 

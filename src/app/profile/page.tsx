@@ -107,7 +107,7 @@ export default function ProfilePage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="font-mono text-xs font-semibold tracking-wider text-[#667085] uppercase">
-            Account Settings &amp; Reseller Access (FR-USER-02)
+            Account Settings &amp; Reseller Access
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
             Account Profile
@@ -231,7 +231,7 @@ export default function ProfilePage() {
               <div>
                 <p className="flex items-center gap-1.5 text-sm font-bold text-[#162040]">
                   <Ticket className="h-4 w-4 text-[#C97A10]" aria-hidden="true" />
-                  <span>Enable Individual Ticket &amp; Bus Resale Access (FR-USER-02)</span>
+                  <span>Enable Individual Ticket &amp; Bus Resale Access</span>
                 </p>
                 <p className="mt-1 text-xs text-[#4B5563]">
                   Allows you to submit owned Event Tickets or Intercity Bus Tickets with private

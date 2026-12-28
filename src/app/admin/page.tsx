@@ -51,8 +51,8 @@ export default function AdminOverviewPage() {
 
   return (
     <AdminShell
-      title="Operations Center & Moderation Desk"
-      subtitle="Live platform health across Bangladesh surplus food lots, Event & Intercity Bus eligibility queues, SRS D6 blocking exceptions, and late-success refund reviews."
+      title="Admin Overview & Operations"
+      subtitle="Live platform health across Bangladesh surplus food lots, event & intercity bus ticket approvals, order disputes, and refund reviews."
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -68,7 +68,7 @@ export default function AdminOverviewPage() {
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#EA580C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C2410C] sm:text-sm"
           >
             <FlaskConical className="h-4 w-4" aria-hidden="true" />
-            <span>Demo Seeder &amp; Studio</span>
+            <span>System Tools &amp; Sample Data</span>
           </Link>
         </div>
       }
@@ -167,7 +167,7 @@ export default function AdminOverviewPage() {
             {loading ? "—" : `${stats?.open_blocking_exceptions_count ?? 0} Active`}
           </p>
           <p className="mt-1.5 flex items-center justify-between text-xs text-[#667085]">
-            <span>Paid orders halted per SRS D6</span>
+            <span>Paid orders on hold for review</span>
             <ArrowRight className="h-3.5 w-3.5 text-[#162040] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
           </p>
         </Link>
@@ -186,7 +186,7 @@ export default function AdminOverviewPage() {
             {loading ? "—" : `${stats?.pending_refund_reviews_count ?? 0} Cases`}
           </p>
           <p className="mt-1.5 flex items-center justify-between text-xs text-[#667085]">
-            <span>Zero auto-restock verified (SRS D3)</span>
+            <span>Pending manual reconciliation</span>
             <ArrowRight className="h-3.5 w-3.5 text-[#162040] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
           </p>
         </Link>
@@ -195,7 +195,7 @@ export default function AdminOverviewPage() {
       {/* Prominent SRS D6 Blocking Exception Alert Strip */}
       {stats && stats.open_blocking_exceptions_count > 0 && (
         <section
-          aria-label="Active SRS D6 Blocking Exception Cases"
+          aria-label="Active Blocking Exception Cases"
           className="mt-6 rounded-2xl border border-[#E6484D] bg-[#FDECEC] p-5"
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -204,15 +204,15 @@ export default function AdminOverviewPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#B9282E]">
-                    SRS D6 BLOCKING EXCEPTION ALERT · {stats.open_blocking_exceptions_count} OPEN CASE
+                    BLOCKING DISPUTE ALERT · {stats.open_blocking_exceptions_count} OPEN CASE
                     {stats.open_blocking_exceptions_count > 1 ? "S" : ""}
                   </span>
-                  <StatusBadge status="open_blocking" label="FULFILMENT BLOCKED · SRS D6" />
+                  <StatusBadge status="open_blocking" label="FULFILMENT ON HOLD" />
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-[#7F1D1D] sm:text-sm">
-                  Upheld listing reports affecting paid orders halt pickup / handover until an
+                  Upheld listing reports affecting paid orders pause pickup / handover until an
                   administrator resolves the exception case. Original verified payment is preserved
-                  and units never automatically restock (`FR-ADMIN-06`, `FR-ORDER-14`, `FR-LIST-08`).
+                  and units never automatically restock.
                 </p>
               </div>
             </div>
@@ -290,13 +290,13 @@ export default function AdminOverviewPage() {
             {
               href: "/admin/reports",
               title: "Moderation Report Triage",
-              desc: "Dismiss reports, remove abusive community posts, or uphold listing fraud reports to withdraw stock & open SRS D6 blocking exceptions.",
+              desc: "Dismiss reports, remove abusive community posts, or uphold listing fraud reports to withdraw stock & pause affected orders.",
               badge: `${stats?.open_reports_count ?? 0} open`,
               Icon: Flag,
             },
             {
               href: "/admin/orders",
-              title: "Orders, Refunds (D3) & Exceptions (D6)",
+              title: "Orders, Refunds & Disputes",
               desc: "Resolve late-success refund reviews (zero auto-restock), clear/cancel blocking exceptions, and audit full platform orders.",
               badge: `${(stats?.pending_refund_reviews_count ?? 0) + (stats?.open_blocking_exceptions_count ?? 0)} alerts`,
               Icon: ShoppingCart,
@@ -304,22 +304,22 @@ export default function AdminOverviewPage() {
             {
               href: "/admin/users",
               title: "User Directory & Account Governance",
-              desc: "Filter accounts by buyer/seller/admin role and suspend, block, or reactivate users with immediate session revocation (FR-ADM-01).",
+              desc: "Filter accounts by buyer/seller/admin role and suspend, block, or reactivate users with immediate session revocation.",
               badge: `${stats?.total_users ?? 0} users`,
               Icon: Users,
             },
             {
               href: "/admin/audit-logs",
               title: "Immutable Audit Logs",
-              desc: "Inspect PL/pgSQL trigger JSONB diffs across listings, sale_units, and seller_profiles with actor attribution (NFR-INT-02).",
+              desc: "Inspect database trigger JSONB diffs across listings, sale_units, and seller_profiles with actor attribution.",
               badge: "100% logged",
               Icon: ScrollText,
             },
             {
               href: "/admin/demo-studio",
-              title: "Academic Demo Studio (Faculty Viva)",
-              desc: "Live-tune default_hold_minutes (NFR-MNT-01), trigger instant maintenance sweeps (FR-MAINT-01), and refresh demo fixtures.",
-              badge: "Viva Ready",
+              title: "System Tools & Sample Data",
+              desc: "Configure checkout hold timers, run expiry sweeps, and seed or clear sample listings.",
+              badge: "Tools",
               Icon: FlaskConical,
             },
             {

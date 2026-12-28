@@ -129,7 +129,7 @@ export default function SellerApplyPage() {
       });
       await refresh();
       setSuccessMsg(
-        "Individual Ticket Reseller access activated (FR-USER-02). You can now submit owned Event & Intercity Bus tickets for Admin Eligibility Review."
+        "Individual Ticket Reseller access activated. You can now submit owned Event & Intercity Bus tickets for Admin Eligibility Review."
       );
     } catch (err) {
       setErrorMsg(
@@ -152,13 +152,13 @@ export default function SellerApplyPage() {
     const allowed = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
     if (!allowed.has(selected.type)) {
       setFileError(
-        "Unsupported file type. Upload JPEG, PNG, WebP, or PDF only (FR-SELLER-03)."
+        "Unsupported file type. Upload JPEG, PNG, WebP, or PDF only."
       );
       setDocFile(null);
       return;
     }
     if (selected.size > 10 * 1024 * 1024) {
-      setFileError("Verification document must be 10 MB or smaller (FR-SELLER-03).");
+      setFileError("Verification document must be 10 MB or smaller.");
       setDocFile(null);
       return;
     }
@@ -217,7 +217,7 @@ export default function SellerApplyPage() {
       setProfile(res.profile);
       await refresh();
       setSuccessMsg(
-        "Seller KYC application submitted and queued for Administrator review (FR-SELLER-02)."
+        "Seller KYC application submitted and queued for Administrator review."
       );
     } catch (err) {
       setErrorMsg(
@@ -254,7 +254,7 @@ export default function SellerApplyPage() {
           </h1>
           <p className="mt-2 text-sm text-[#4B5563]">
             Create or sign in to a buyer account first. Public registration never self-grants
-            commercial seller or administrator roles (FR-USER-01).
+            commercial seller or administrator roles.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
@@ -281,7 +281,7 @@ export default function SellerApplyPage() {
       <div className="flex flex-col gap-3 border-b border-[#E5E0D6] pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0B7A57]">
-            SELLER ONBOARDING &amp; KYC · FR-USER-02 / FR-SELLER-01..03
+            SELLER ONBOARDING &amp; KYC
           </p>
           <h1 className="mt-1 font-display text-2xl font-bold text-[#162040] sm:text-3xl">
             Become a Verified LastCall Seller
@@ -395,7 +395,7 @@ export default function SellerApplyPage() {
             </div>
             <div>
               <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#667085]">
-                INSTANT ACTIVATION · FR-USER-02
+                INSTANT ACTIVATION
               </p>
               <h2 className="font-display text-lg font-bold text-[#162040]">
                 Individual Ticket Reseller Access
@@ -439,18 +439,14 @@ export default function SellerApplyPage() {
         <div className="flex items-start justify-between gap-4 border-b border-[#E5E0D6] pb-4">
           <div>
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#0B7A57]">
-              COMMERCIAL &amp; VERIFIED KYC · FR-SELLER-01..03
+              COMMERCIAL &amp; VERIFIED KYC
             </p>
             <h2 className="mt-0.5 font-display text-xl font-bold text-[#162040]">
               Seller KYC Verification Application
             </h2>
             <p className="mt-1 text-sm text-[#4B5563]">
               Choose your commercial category and attach Trade License, Operator Permit, or NID
-              verification proof. Documents are stored exclusively in{" "}
-              <code className="rounded bg-[#F2EFE9] px-1.5 py-0.5 font-mono text-xs text-[#162040]">
-                private-evidence
-              </code>{" "}
-              (NFR-PRIV-01).
+              verification proof. Documents are stored securely in our private evidence vault.
             </p>
           </div>
           <Building2 className="hidden h-7 w-7 shrink-0 text-[#667085] sm:block" aria-hidden="true" />
@@ -554,7 +550,7 @@ export default function SellerApplyPage() {
               className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 font-mono text-sm text-[#111827] placeholder:text-[#667085] focus:border-[#162040] focus:bg-white focus:outline-none"
             />
             <p className="mt-1 text-xs text-[#667085]">
-              Academic prototype note: use synthetic license/NID numbers only (Section 6.1).
+              Enter your Trade License, Operator Permit, or NID reference number.
             </p>
           </div>
         </div>
@@ -611,7 +607,7 @@ export default function SellerApplyPage() {
             />
             <span>
               Commercial applications stay <strong>pending</strong> until approved by a LastCall
-              administrator (FR-SELLER-02). Never upload real personal NID documents in demo mode.
+              administrator.
             </span>
           </div>
           <button

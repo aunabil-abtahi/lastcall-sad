@@ -95,7 +95,7 @@ export default function AdminUsersPage() {
       setToast(
         nextStatus === "active"
           ? `Reactivated ${target.email}. Account can sign in again.`
-          : `Account ${target.email} set to ${nextStatus.toUpperCase()} — all active server sessions immediately revoked (FR-ADM-01 / FR-AUTH-02).`
+          : `Account ${target.email} set to ${nextStatus.toUpperCase()} — all active server sessions immediately revoked.`
       );
       await loadUsers();
     } catch (err) {
@@ -108,7 +108,7 @@ export default function AdminUsersPage() {
   return (
     <AdminShell
       title="User Directory & Account Governance"
-      subtitle="Inspect registered accounts across buyer, seller, and admin roles; suspending or blocking an account immediately revokes all active server sessions (FR-ADM-01)."
+      subtitle="Inspect registered accounts across buyer, seller, and admin roles; suspending or blocking an account immediately revokes all active server sessions."
       actions={
         <button
           type="button"

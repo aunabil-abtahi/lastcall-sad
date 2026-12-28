@@ -167,7 +167,7 @@ export default function CommunityThreadDetailPage() {
         },
       });
       setEditing(false);
-      setNotice("Post updated and previous version archived in Edit History (FR-COMM-04).");
+      setNotice("Post updated and previous version archived in Edit History.");
       await loadPost();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to save edits.");
@@ -390,7 +390,7 @@ export default function CommunityThreadDetailPage() {
         {showHistory && post.edits && post.edits.length > 0 && (
           <div className="rounded-xl border border-[#C97A10]/35 bg-[#FEF6E6] p-4 space-y-3">
             <p className="font-mono text-xs font-bold text-[#8A5106] uppercase">
-              Archived Edit Revisions (FR-COMM-04)
+              Archived Edit Revisions
             </p>
             {post.edits.map((ed) => (
               <div

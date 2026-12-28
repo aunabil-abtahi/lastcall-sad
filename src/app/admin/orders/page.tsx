@@ -103,7 +103,7 @@ function AdminOrdersInner() {
       setToast(
         caseStatus === "resolved_allow_fulfilment"
           ? `Exception Case #EXC-${exc.id} cleared — Order #ORD-${exc.order_id} fulfilment unblocked before deadline.`
-          : `Exception Case #EXC-${exc.id} resolved as cancelled — Order #ORD-${exc.order_id} cancelled with ZERO unit auto-restock (FR-LIST-08).`
+          : `Exception Case #EXC-${exc.id} resolved as cancelled — Order #ORD-${exc.order_id} cancelled without automatic unit restock.`
       );
       await loadData();
     } catch (err) {
@@ -137,7 +137,7 @@ function AdminOrdersInner() {
         },
       });
       setToast(
-        `Refund Review #RR-${rr.id} (Order #ORD-${rr.order_id}) marked ${reviewStatus.toUpperCase()} — zero auto-restock verified (SRS D3 / FR-LIST-08).`
+        `Refund Review #RR-${rr.id} (Order #ORD-${rr.order_id}) marked ${reviewStatus.toUpperCase()} — no units automatically restocked.`
       );
       await loadData();
     } catch (err) {
@@ -158,8 +158,8 @@ function AdminOrdersInner() {
 
   return (
     <AdminShell
-      title="Orders, Late-Success Refunds (D3) & Blocking Exceptions (D6)"
-      subtitle="Resolve blocking exception cases on paid orders, reconcile late/excess verified payments with zero auto-restock, and audit all marketplace orders."
+      title="Orders, Refund Reviews & Disputes"
+      subtitle="Resolve order disputes on paid orders, reconcile late/excess verified payments, and audit all marketplace orders."
       actions={
         <button
           type="button"
@@ -183,7 +183,7 @@ function AdminOrdersInner() {
           }`}
         >
           <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Blocking Exceptions (SRS D6)</span>
+          <span>Blocking Disputes</span>
           <span className="rounded-full bg-black/15 px-2 py-0.5 font-mono text-[10px] tabular-nums">
             {openExceptionsCount} open
           </span>
@@ -199,7 +199,7 @@ function AdminOrdersInner() {
           }`}
         >
           <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Late-Success Refund Reviews (SRS D3)</span>
+          <span>Late-Success Refund Reviews</span>
           <span className="rounded-full bg-black/15 px-2 py-0.5 font-mono text-[10px] tabular-nums">
             {pendingRefundsCount} pending
           </span>
@@ -237,13 +237,13 @@ function AdminOrdersInner() {
         <div className="space-y-4">
           <div className="rounded-xl border border-[#E6484D]/45 bg-[#FDECEC] p-4 text-xs text-[#7F1D1D]">
             <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#B9282E]">
-              SRS D6 INVARIANT · FR-ADMIN-06 / FR-ORDER-14
+              BLOCKING DISPUTE POLICY
             </p>
             <p className="mt-1">
               An <code className="font-mono font-semibold">open_blocking</code> exception case
               prevents seller fulfilment without reversing original payment or erasing completed
               fulfilment history. Cancelling an unfulfilled order never restocks its{" "}
-              <code className="font-mono font-semibold">sold</code> sale_unit (`FR-LIST-08`).
+              <code className="font-mono font-semibold">sold</code> sale unit.
             </p>
           </div>
 
@@ -252,7 +252,7 @@ function AdminOrdersInner() {
           ) : (data?.exceptionCases ?? []).length === 0 ? (
             <EmptyState
               title="No exception cases recorded"
-              description="Blocking exception cases open automatically when an administrator upholds a listing report affecting a paid order (SRS D6)."
+              description="Blocking exception cases open automatically when an administrator upholds a listing report affecting a paid order."
               icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />}
             />
           ) : (
@@ -353,7 +353,7 @@ function AdminOrdersInner() {
               <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#8A5106]" aria-hidden="true" />
               <div>
                 <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#8A5106]">
-                  ZERO AUTO-RESTOCK GUARANTEE · SRS D3 / FR-PAY-08 / FR-LIST-08
+                  ZERO AUTO-RESTOCK POLICY
                 </p>
                 <p className="mt-1">
                   Distinct verified payments arriving at/after hold expiry or after order closure
@@ -371,7 +371,7 @@ function AdminOrdersInner() {
           ) : (data?.refundReviews ?? []).length === 0 ? (
             <EmptyState
               title="No late-success refund reviews"
-              description="Use the Academic Payment Simulator (Late Success → Refund Review) during checkout to test and reconcile an unapplied verified payment here."
+              description="Late or duplicate verified payments routed for manual refund reconciliation appear here."
               icon={<Wallet className="h-5 w-5" aria-hidden="true" />}
             />
           ) : (

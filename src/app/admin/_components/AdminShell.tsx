@@ -17,17 +17,16 @@ import {
   Users,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
-import { DhakaClockChip } from "@/components/CountdownBadge";
 
 const ADMIN_NAV = [
-  { href: "/admin", label: "Operations Center", Icon: LayoutGrid, exact: true },
-  { href: "/admin/eligibility", label: "Eligibility Desk", Icon: FileSearch },
-  { href: "/admin/reports", label: "Reports & D6", Icon: Flag },
+  { href: "/admin", label: "Overview", Icon: LayoutGrid, exact: true },
+  { href: "/admin/eligibility", label: "Ticket Approvals", Icon: FileSearch },
+  { href: "/admin/reports", label: "Reports & Disputes", Icon: Flag },
   { href: "/admin/orders", label: "Orders & Refunds", Icon: ShoppingCart },
   { href: "/admin/sellers", label: "Seller KYC", Icon: BadgeCheck },
   { href: "/admin/users", label: "Users", Icon: Users },
   { href: "/admin/audit-logs", label: "Audit Logs", Icon: ScrollText },
-  { href: "/admin/demo-studio", label: "Demo Studio", Icon: FlaskConical },
+  { href: "/admin/demo-studio", label: "System Tools", Icon: FlaskConical },
 ];
 
 export interface AdminShellProps {
@@ -41,7 +40,7 @@ export interface AdminShellProps {
 export function AdminShell({
   title,
   subtitle,
-  eyebrow = "ADMIN OPERATIONS CENTER · GOVERNANCE, ELIGIBILITY & COMPLIANCE",
+  eyebrow = "ADMIN OPERATIONS · TRUST & MODERATION",
   actions,
   children,
 }: AdminShellProps) {
@@ -75,8 +74,8 @@ export function AdminShell({
             Administrator Sign-In Required
           </h1>
           <p className="mt-2 text-sm text-[#4B5563]">
-            The Admin Operations Center, Private Evidence Vault, and Audit Logs require an
-            authenticated administrator account (`NFR-SEC-02`).
+            The Admin Operations portal, Ticket Approvals, and Audit Logs require an
+            authenticated administrator account.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
@@ -107,7 +106,7 @@ export function AdminShell({
             </div>
             <div>
               <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#B9282E]">
-                HTTP 403 · RBAC ENFORCEMENT (NFR-SEC-02)
+                ACCESS RESTRICTED · ADMIN ONLY
               </p>
               <h1 className="mt-1 font-display text-2xl font-bold text-[#162040]">
                 Administrator Privileges Required
@@ -155,12 +154,11 @@ export function AdminShell({
           <p className="mt-1 text-sm text-[#4B5563]">{subtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#162040]/20 bg-[#162040] px-3 py-1 font-mono text-xs font-semibold text-white">
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#162040]/20 bg-[#162040] px-3 py-1 font-mono text-xs font-semibold text-white whitespace-nowrap">
             <ShieldCheck className="h-3.5 w-3.5 text-[#34D399]" aria-hidden="true" />
-            <span>ADMIN · {user.full_name}</span>
+            <span>Admin · {user.full_name}</span>
           </span>
-          <DhakaClockChip className="hidden sm:inline-flex" />
           {actions}
         </div>
       </div>

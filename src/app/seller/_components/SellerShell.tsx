@@ -133,7 +133,7 @@ export function SellerShell({
             </div>
             <div className="min-w-0 flex-1">
               <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#8A5106]">
-                Seller Permissions Required · FR-USER-02 / FR-SELLER-01
+                Seller Permissions Required
               </p>
               <h1 className="mt-1 font-display text-2xl font-bold text-[#162040]">
                 Activate Selling or Complete Seller KYC
@@ -187,7 +187,7 @@ export function SellerShell({
         <div className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
           <div className="rounded-2xl border border-[#E5E0D6] bg-white p-8">
             <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#8A5106]">
-              Commercial Role Gate · NFR-SEC-02
+              Commercial Verification Required
             </p>
             <h1 className="mt-1 font-display text-2xl font-bold text-[#162040]">
               Commercial Verification Required for This Tool

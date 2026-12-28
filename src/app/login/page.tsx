@@ -237,8 +237,7 @@ function LoginFormContent() {
           <div className="flex items-start gap-2 rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#4B5563]">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#162040]" aria-hidden="true" />
             <span>
-              5 failed attempts within 5 minutes trigger a temporary server-side sign-in throttle
-              (NFR-SEC-03).
+              5 failed attempts within 5 minutes trigger a temporary server-side sign-in throttle.
             </span>
           </div>
 
@@ -252,7 +251,7 @@ function LoginFormContent() {
           </button>
         </form>
 
-        {/* One-Click Academic Demo Account Quick-Fill Drawer */}
+        {/* One-Click Demo Account Quick-Fill Drawer */}
         <div className="mt-6 rounded-xl border border-[#E5E0D6] bg-[#FAF8F5]">
           <button
             type="button"
@@ -262,7 +261,7 @@ function LoginFormContent() {
           >
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-[#C97A10]" aria-hidden="true" />
-              <span>Quick Academic Demo Accounts (Faculty Viva Drawer)</span>
+              <span>Quick Test Accounts</span>
             </span>
             {drawerOpen ? (
               <ChevronUp className="h-4 w-4 text-[#667085]" />

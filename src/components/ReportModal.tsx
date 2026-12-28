@@ -113,7 +113,7 @@ export function ReportModal({
           <div className="mt-5 space-y-4">
             <SuccessToast
               title="Report logged for Admin Desk triage"
-              message="Per SRS FR-ADMIN-05 (D6), existing paid orders remain intact while an administrator reviews your report."
+              message="Existing paid orders remain intact while an administrator reviews your report."
             />
             <div className="flex justify-end">
               <button

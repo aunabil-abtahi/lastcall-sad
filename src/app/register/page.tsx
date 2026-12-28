@@ -92,7 +92,7 @@ export default function RegisterPage() {
               Join LastCall Bangladesh
             </h1>
             <p className="text-xs text-[#667085]">
-              Create your verified Buyer account · Free academic access
+              Create your verified Buyer account · Free to join
             </p>
           </div>
         </div>
@@ -214,7 +214,7 @@ export default function RegisterPage() {
               <span>
                 I accept the{" "}
                 <Link href="/terms" className="font-semibold underline text-[#0B7A57]">
-                  LastCall Academic Terms, Transfer Rules &amp; Bangladesh Railway NID Policy (v0.2)
+                  LastCall Terms, Transfer Rules &amp; Bangladesh Railway NID Policy
                 </Link>
                 .
               </span>
@@ -225,7 +225,7 @@ export default function RegisterPage() {
           <div className="flex items-start gap-2 text-xs text-[#667085]">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
             <span>
-              Public registration issues a Buyer account (FR-USER-01). You can self-activate
+              Public registration issues a Buyer account. You can self-activate
               individual ticket resale in Profile or apply for Commercial Seller KYC anytime.
             </span>
           </div>

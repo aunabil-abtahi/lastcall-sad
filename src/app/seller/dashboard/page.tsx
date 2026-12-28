@@ -90,7 +90,7 @@ export default function SellerDashboardPage() {
       });
       setConfirmWithdrawId(null);
       setToast(
-        `Listing #${listingId} withdrawn. Unsold stock marked Unavailable and unpaid holds voided (FR-ADMIN-02 / FR-ADMIN-03).`
+        `Listing #${listingId} withdrawn. Unsold stock marked Unavailable and unpaid holds voided.`
       );
       await loadDashboard();
     } catch (err) {
