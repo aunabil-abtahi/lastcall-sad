@@ -144,6 +144,23 @@ export async function PATCH(
       );
     }
 
+    // Prevent republishing expired listings or bypassing moderation/withdrawal via PATCH
+    if (
+      body.listing_status === "published" &&
+      (row.listing_status === "expired" ||
+        (["withdrawn", "rejected"].includes(row.listing_status) &&
+          authRes.auth.user.role !== "admin"))
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Withdrawn, rejected, or expired listings cannot be republished.",
+          code: "INVALID_STATUS_TRANSITION",
+        },
+        { status: 409 }
+      );
+    }
+
     // Sellers cannot directly publish event/bus tickets bypassing Admin Eligibility Review (FR-VERIFY-02)
     if (
       ["event_ticket", "bus_ticket"].includes(row.category) &&

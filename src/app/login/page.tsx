@@ -116,7 +116,12 @@ function LoginFormContent() {
       });
       await refresh();
 
-      if (nextUrl && nextUrl.startsWith("/")) {
+      if (
+        nextUrl &&
+        nextUrl.startsWith("/") &&
+        !nextUrl.startsWith("//") &&
+        !nextUrl.startsWith("/\\")
+      ) {
         router.push(nextUrl);
       } else if (res.user.role === "admin") {
         router.push("/admin");

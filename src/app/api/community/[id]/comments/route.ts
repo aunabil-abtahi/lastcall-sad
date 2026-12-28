@@ -48,6 +48,19 @@ export async function POST(
 
     const parsed = communityCommentSchema.parse(rawBody);
 
+    if (parsed.parent_id != null) {
+      const parentCheck = await query<{ id: number }>(
+        `SELECT id FROM public.community_comments WHERE id = $1 AND post_id = $2`,
+        [parsed.parent_id, postId]
+      );
+      if (parentCheck.rows.length === 0) {
+        return NextResponse.json(
+          { error: "Parent comment not found on this post", code: "INVALID_PARENT_COMMENT" },
+          { status: 400 }
+        );
+      }
+    }
+
     const ins = await query<{ id: number; created_at: string }>(
       `
       INSERT INTO public.community_comments (post_id, parent_id, author_id, content, image_url)
