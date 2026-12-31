@@ -28,7 +28,7 @@ See [TEAM.md](./TEAM.md).
 | Figma prototype | [LastCall — SAD-APJ UI Prototype](https://www.figma.com/design/zrexOBm4XG7EuwuDmdTT24) |
 | Stitch UI workspace | [LastCall Stitch Project](https://stitch.withgoogle.com/projects/2780855204678703474) |
 | Jira board | `<add Jira board URL once sprint links are published>` |
-| Live demo / deployment (Vercel) | `<add Vercel deployment URL once live>` |
+| Live demo / deployment (Vercel) | [LastCall Live (Vercel)](https://lastcall-sad.vercel.app) |
 
 ## Deliverables
 Templates live in the course repository: **[uiu-sad-lab-student-resources/templates](https://github.com/rejwanahmed007-tutorials/uiu-sad-lab-student-resources/tree/main/templates)**. Completed deliverables are saved in the folders below.
