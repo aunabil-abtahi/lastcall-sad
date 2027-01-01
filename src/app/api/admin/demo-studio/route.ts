@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import type { PoolClient } from "pg";
 import { requireAdmin } from "@/lib/auth";
 import { getAppConfig, setAppSetting } from "@/lib/config";
 import { query, withTransaction } from "@/lib/db";
@@ -46,23 +47,23 @@ export async function GET(req: NextRequest) {
       serverNow: nowRes.rows[0]?.now ?? new Date().toISOString(),
     });
   } catch (err) {
-    const pgErr = err as { code?: string; constraint?: string; detail?: string; message?: string };
-    if (pgErr && typeof pgErr.code === "string") {
-      console.error("[admin/demo-studio] POST DB error:", {
-        code: pgErr.code,
-        constraint: pgErr.constraint,
-        detail: pgErr.detail,
-        message: pgErr.message,
-      });
-      return NextResponse.json(
-        {
-          error: `Database error (${pgErr.code}${pgErr.constraint ? ` / ${pgErr.constraint}` : ""}): ${pgErr.detail || pgErr.message || "Operation failed."}`,
-        },
-        { status: 500 }
-      );
-    }
     return handleApiError(err);
   }
+}
+
+/**
+ * Moves a listing's cutoff to at most `minutes` from now. Must run before its unit deadlines are
+ * shortened, because trg_guard_sale_unit_invariants rejects a deadline earlier than the cutoff.
+ */
+async function pullCutoffForward(client: PoolClient, listingId: number, minutes: number) {
+  await client.query(
+    `
+    UPDATE public.listings
+    SET sales_cutoff_at = LEAST(sales_cutoff_at, NOW() + ($2::INT * INTERVAL '1 minute'))
+    WHERE id = $1
+    `,
+    [listingId, minutes]
+  );
 }
 
 /**
@@ -134,8 +135,8 @@ export async function POST(req: NextRequest) {
           const demoOrderIds = ordRes.rows.map((r) => Number(r.id));
 
           await client.query(
-            `DELETE FROM public.reports WHERE listing_id = ANY($1::BIGINT[]) OR order_id = ANY($2::BIGINT[])`,
-            [demoListingIds, demoOrderIds]
+            `DELETE FROM public.reports WHERE listing_id = ANY($1::BIGINT[])`,
+            [demoListingIds]
           );
 
           if (demoOrderIds.length > 0) {
@@ -542,7 +543,7 @@ export async function POST(req: NextRequest) {
           const pickupEndMins = isUrgent ? 50 : 360;
           const suitMins = isUrgent ? 90 : 480;
 
-          // Update unit fulfilment deadlines FIRST so trg_guard_sale_unit_invariants always passes (cutoff <= deadline)
+          await pullCutoffForward(client, f.id, cutoffMins);
           await client.query(
             `
             UPDATE public.sale_units
@@ -577,9 +578,13 @@ export async function POST(req: NextRequest) {
         }
 
         // Refresh demo published/pending Event & Bus tickets so departure/transfer deadlines stay in the future
-        const ticketDemo = await client.query<{ id: number; category: string }>(
+        const ticketDemo = await client.query<{
+          id: number;
+          category: string;
+          listing_status: string;
+        }>(
           `
-          SELECT id, category
+          SELECT id, category, listing_status
           FROM public.listings
           WHERE is_demo = TRUE
             AND category IN ('event_ticket', 'bus_ticket')
@@ -594,14 +599,16 @@ export async function POST(req: NextRequest) {
           );
           if (hasUnsold.rows.length === 0) continue;
 
+          await pullCutoffForward(client, t.id, 36 * 60);
           await client.query(
             `
             UPDATE public.sale_units
             SET fulfilment_deadline_at = NOW() + INTERVAL '48 hours',
-                eligibility_expires_at = NOW() + INTERVAL '48 hours'
+                eligibility_expires_at = NOW() + INTERVAL '48 hours',
+                unit_status = CASE WHEN $2 AND unit_status = 'unavailable' THEN 'available' ELSE unit_status END
             WHERE listing_id = $1 AND unit_status <> 'sold'
             `,
-            [t.id]
+            [t.id, t.listing_status !== "pending_review"]
           );
 
           await client.query(
@@ -650,21 +657,6 @@ export async function POST(req: NextRequest) {
       message: `Demo Data Studio refreshed ${refreshed} demo listing windows (including urgent <60m Sourdough lot) with zero disruption to sold units.`,
     });
   } catch (err) {
-    const pgErr = err as { code?: string; constraint?: string; detail?: string; message?: string };
-    if (pgErr && typeof pgErr.code === "string") {
-      console.error("[admin/demo-studio] POST DB error:", {
-        code: pgErr.code,
-        constraint: pgErr.constraint,
-        detail: pgErr.detail,
-        message: pgErr.message,
-      });
-      return NextResponse.json(
-        {
-          error: `Database error (${pgErr.code}${pgErr.constraint ? ` / ${pgErr.constraint}` : ""}): ${pgErr.detail || pgErr.message || "Operation failed."}`,
-        },
-        { status: 500 }
-      );
-    }
     return handleApiError(err);
   }
 }

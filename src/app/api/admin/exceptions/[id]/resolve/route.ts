@@ -50,6 +50,13 @@ export async function POST(
           throw Object.assign(new Error("Exception case not found."), { httpStatus: 404 });
         }
 
+        if (ec.case_status !== "open_blocking") {
+          throw Object.assign(new Error("This exception case has already been resolved."), {
+            httpStatus: 409,
+            code: "ALREADY_RESOLVED",
+          });
+        }
+
         if (parsed.case_status === "resolved_cancelled" && ec.order_status === "fulfilled") {
           throw Object.assign(
             new Error("Cannot cancel an already Fulfilled order (FR-ORDER-10 / D6)."),
@@ -80,6 +87,20 @@ export async function POST(
             ec.order_id,
           ]);
           nextOrderStatus = "cancelled";
+
+          // The buyer has paid, so the cancellation must surface in the refund queue
+          await client.query(
+            `
+            INSERT INTO public.refund_reviews (
+              order_id, payment_attempt_id, amount_minor, currency, reason, review_status
+            )
+            SELECT pa.order_id, pa.id, pa.amount_minor, pa.currency, $2, 'pending_review'
+            FROM public.payment_attempts pa
+            WHERE pa.order_id = $1 AND pa.application_disposition = 'applied'
+            ON CONFLICT (payment_attempt_id) DO NOTHING
+            `,
+            [ec.order_id, `Paid order cancelled by Exception Case #${ec.id}: ${parsed.resolution_note}`]
+          );
         }
 
         await client.query(
@@ -106,9 +127,11 @@ export async function POST(
           [
             ec.buyer_id,
             ec.order_id,
-            parsed.case_status === "resolved_allow_fulfilment"
-              ? `The hold review on Order #${ec.order_id} was cleared. Pickup or handover can now proceed before the deadline.`
-              : `Exception Case #${ec.id} cancelled Order #${ec.order_id}. Note: ${parsed.resolution_note}`,
+            parsed.case_status === "resolved_cancelled"
+              ? `Order #${ec.order_id} was cancelled and your payment is now in refund review. Note: ${parsed.resolution_note}`
+              : ec.order_status === "confirmed"
+                ? `The review on Order #${ec.order_id} was cleared. Pickup or handover can now proceed before the deadline.`
+                : `The review on Order #${ec.order_id} was closed. Note: ${parsed.resolution_note}`,
           ]
         );
 

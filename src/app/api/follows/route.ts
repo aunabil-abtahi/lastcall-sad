@@ -56,6 +56,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "You cannot follow yourself." }, { status: 400 });
     }
 
+    const sellerRes = await query(
+      `
+      SELECT 1
+      FROM public.users u
+      WHERE u.id = $1
+        AND u.account_status = 'active'
+        AND (
+          u.can_sell_individual
+          OR EXISTS (
+            SELECT 1 FROM public.seller_profiles sp
+            WHERE sp.user_id = u.id AND sp.verification_status = 'approved'
+          )
+        )
+      `,
+      [sellerId]
+    );
+    if (sellerRes.rows.length === 0) {
+      return NextResponse.json({ error: "Seller not found." }, { status: 404 });
+    }
+
     // Idempotent insert protected by composite PK (follower_id, seller_id) (FR-FOLLOW-01)
     await query(
       `

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAuth } from "@/lib/auth";
+import { ACTIVE_SELLER_CONDITION } from "@/lib/catalogue";
 import { query } from "@/lib/db";
 import { handleApiError } from "@/lib/http";
 import { hydratePublicListings } from "@/lib/listings-query";
@@ -82,11 +83,12 @@ export async function GET(req: NextRequest) {
             SELECT 1 FROM user_loc ul
             WHERE (ul.area IS NOT NULL AND LOWER(vc.area) = LOWER(ul.area))
                OR (ul.city IS NOT NULL AND LOWER(vc.city) = LOWER(ul.city))
-          ) THEN 'Near your Dhaka / city area'
+          ) THEN 'Near your area'
           ELSE 'Ending soon on LastCall'
         END AS reason
       FROM public.view_public_catalogue vc
       WHERE vc.seller_id <> $1
+        AND ${ACTIVE_SELLER_CONDITION}
       ORDER BY tier DESC, vc.sales_cutoff_at ASC
       LIMIT 12
       `,

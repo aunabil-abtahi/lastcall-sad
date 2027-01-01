@@ -30,7 +30,7 @@ export function BrandMark({ size = 34, className = "" }: BrandMarkProps) {
         strokeLinecap="round"
       />
       {/* Top coral sand */}
-      <path d="M15.2 13.5H24.8L20 18.7L15.2 13.5Z" fill="#E6484D" />
+      <path d="M15.2 13.5H24.8L20 18.7L15.2 13.5Z" fill="#DC2626" />
       {/* Bottom warm ochre sand */}
       <path d="M20 22.8L24.8 27.5H15.2L20 22.8Z" fill="#F5B942" />
       {/* Hourglass outline */}

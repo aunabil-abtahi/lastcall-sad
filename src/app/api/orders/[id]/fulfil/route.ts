@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
+import { isHandoverCodeValid } from "@/lib/handover-code";
 import { handleApiError, parsePositiveIntId } from "@/lib/http";
 import { revalidateImpactStats } from "@/lib/impact-stats";
 import { runMaintenanceSweepInClient } from "@/lib/maintenance";
@@ -101,6 +102,14 @@ export async function POST(
               `Fulfilment blocked by open Exception Case #${excRes.rows[0].id}: ${excRes.rows[0].reason} (SRS D6 / FR-ORDER-14).`
             ),
             { httpStatus: 409, code: "BLOCKING_EXCEPTION_OPEN" }
+          );
+        }
+
+        // The buyer's code proves they were present. Admins may complete a handover without it.
+        if (!isAdmin && !isHandoverCodeValid(order.id, parsed.handover_code ?? "")) {
+          throw Object.assign(
+            new Error("That code does not match this order. Ask the buyer for the code on their order page."),
+            { httpStatus: 400, code: "INVALID_HANDOVER_CODE" }
           );
         }
 

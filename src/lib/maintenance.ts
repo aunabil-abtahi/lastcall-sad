@@ -146,8 +146,30 @@ export async function runMaintenanceSweepInClient(
     `
     UPDATE public.listings
     SET listing_status = 'expired'
-    WHERE listing_status = 'published'
-      AND sales_cutoff_at <= NOW()
+    WHERE id IN (
+      SELECT id
+      FROM public.listings
+      WHERE listing_status = 'published'
+        AND sales_cutoff_at <= NOW()
+      FOR UPDATE SKIP LOCKED
+    )
+    `
+  );
+
+  // Unsold units of an expired listing go off sale too. Left 'available' they would keep their
+  // ticket reference reserved in uq_canonical_ref_active_or_sold and block a fresh listing.
+  await client.query(
+    `
+    UPDATE public.sale_units
+    SET unit_status = 'unavailable'
+    WHERE id IN (
+      SELECT su.id
+      FROM public.sale_units su
+      JOIN public.listings l ON l.id = su.listing_id
+      WHERE l.listing_status = 'expired'
+        AND su.unit_status = 'available'
+      FOR UPDATE OF su SKIP LOCKED
+    )
     `
   );
 
@@ -176,14 +198,20 @@ export async function runMaintenanceSweep(
   return withTransaction((tx) => runMaintenanceSweepInClient(tx), { actorId });
 }
 
-export async function runOpportunisticMaintenanceSweep(
-  client?: PoolClient,
-  actorId?: number | null
-): Promise<MaintenanceSweepResult | null> {
+/**
+ * Runs the sweep at most once a minute per server instance. Public catalogue reads call this so
+ * abandoned holds return to sale without waiting for the daily cron. Never throws.
+ */
+export async function runOpportunisticMaintenanceSweep(): Promise<MaintenanceSweepResult | null> {
   const now = Date.now();
   if (now - lastOpportunisticSweepMs < OPPORTUNISTIC_SWEEP_COOLDOWN_MS) {
     return null;
   }
   lastOpportunisticSweepMs = now;
-  return runMaintenanceSweep(client, actorId);
+  try {
+    return await runMaintenanceSweep();
+  } catch (err) {
+    console.error("[maintenance] opportunistic sweep failed:", err);
+    return null;
+  }
 }

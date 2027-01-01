@@ -1,11 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { canUserSellCategory, getAuthContext, requireAuth } from "@/lib/auth";
 import { query, withTransaction } from "@/lib/db";
-import { handleApiError } from "@/lib/http";
+import { ACTIVE_SELLER_CONDITION } from "@/lib/catalogue";
+import { escapeLikePattern, handleApiError } from "@/lib/http";
 import { hydratePublicListings } from "@/lib/listings-query";
+import { runOpportunisticMaintenanceSweep } from "@/lib/maintenance";
 import { validateDiscountRules } from "@/lib/pricing";
 import { uploadPrivateEvidence, uploadPublicMedia } from "@/lib/storage";
-import { createListingSchema, normalizeCanonicalRef } from "@/lib/validators";
+import { normalizeCanonicalRef, parseCreateListing } from "@/lib/validators";
+
+// Prices change with time, so price filters and sorts run in code over this many candidates
+const MAX_CANDIDATES = 600;
+const MAX_RESULTS = 150;
 
 /**
  * GET /api/listings
@@ -50,13 +56,14 @@ export async function GET(req: NextRequest) {
       const nowMs = new Date(serverNow).getTime();
       const listings = await hydratePublicListings(
         idRes.rows.map((r) => r.id),
-        { currentUserId: auth.user.id, includeDraftDetails: true, nowMs }
+        { currentUserId: auth.user.id, nowMs }
       );
       return NextResponse.json({ listings, expiringSoon: [], serverNow });
     }
 
     // Public catalogue strictly queries view_public_catalogue (FR-SEARCH-01, NFR-PRIV-01)
-    const conditions: string[] = [];
+    await runOpportunisticMaintenanceSweep();
+    const conditions: string[] = [ACTIVE_SELLER_CONDITION];
     const params: unknown[] = [];
 
     if (category && ["food", "event_ticket", "bus_ticket"].includes(category)) {
@@ -64,8 +71,24 @@ export async function GET(req: NextRequest) {
       conditions.push(`vc.category = $${params.length}`);
     }
     if (q) {
-      params.push(`%${q}%`);
-      conditions.push(`(vc.title ILIKE $${params.length} OR COALESCE(vc.description, '') ILIKE $${params.length} OR vc.seller_display_name ILIKE $${params.length})`);
+      params.push(`%${escapeLikePattern(q)}%`);
+      const p = `$${params.length}`;
+      conditions.push(`(
+        vc.title ILIKE ${p} OR vc.description ILIKE ${p} OR vc.seller_display_name ILIKE ${p}
+        OR vc.city ILIKE ${p} OR vc.area ILIKE ${p}
+        OR EXISTS (
+          SELECT 1
+          FROM public.sale_units su
+          LEFT JOIN public.event_ticket_details etd ON etd.sale_unit_id = su.id
+          LEFT JOIN public.bus_ticket_details btd ON btd.sale_unit_id = su.id
+          WHERE su.listing_id = vc.listing_id
+            AND (
+              etd.event_name ILIKE ${p} OR etd.venue_name ILIKE ${p}
+              OR btd.operator_name ILIKE ${p} OR btd.origin_city ILIKE ${p}
+              OR btd.destination_city ILIKE ${p}
+            )
+        )
+      )`);
     }
     if (city) {
       params.push(city);
@@ -85,7 +108,7 @@ export async function GET(req: NextRequest) {
       conditions.push(`vc.sales_cutoff_at <= NOW() + INTERVAL '60 minutes'`);
     }
 
-    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const whereSql = `WHERE ${conditions.join(" AND ")}`;
     const [idRes, expRes] = await Promise.all([
       query<{ listing_id: number; server_now: string }>(
         `
@@ -93,7 +116,7 @@ export async function GET(req: NextRequest) {
         FROM public.view_public_catalogue vc
         ${whereSql}
         ORDER BY vc.sales_cutoff_at ASC
-        LIMIT 150
+        LIMIT ${MAX_CANDIDATES}
         `,
         params
       ),
@@ -102,6 +125,7 @@ export async function GET(req: NextRequest) {
         SELECT vc.listing_id, NOW()::TEXT AS server_now
         FROM public.view_public_catalogue vc
         WHERE vc.sales_cutoff_at <= NOW() + INTERVAL '60 minutes'
+          AND ${ACTIVE_SELLER_CONDITION}
         ORDER BY vc.sales_cutoff_at ASC
         LIMIT 12
         `
@@ -118,7 +142,6 @@ export async function GET(req: NextRequest) {
 
     const hydratedAll = await hydratePublicListings(unionIds, {
       currentUserId: auth?.user.id ?? null,
-      includeDraftDetails: false,
       nowMs,
     });
     const hydratedById = new Map(hydratedAll.map((item) => [item.id, item]));
@@ -160,57 +183,56 @@ export async function GET(req: NextRequest) {
       .map((id) => hydratedById.get(id))
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
-    return NextResponse.json({ listings, expiringSoon, serverNow });
+    return NextResponse.json({
+      listings: listings.slice(0, MAX_RESULTS),
+      expiringSoon,
+      serverNow,
+    });
   } catch (err) {
     return handleApiError(err);
   }
 }
 
-async function parseCreateListingPayload(req: NextRequest): Promise<Record<string, unknown>> {
+interface CreateListingRequest {
+  fields: Record<string, unknown>;
+  imageFile: File | null;
+  evidenceFile: File | null;
+}
+
+async function readCreateListingRequest(req: NextRequest): Promise<CreateListingRequest> {
   const contentType = req.headers.get("content-type") ?? "";
   if (!contentType.includes("multipart/form-data")) {
-    return (await req.json()) as Record<string, unknown>;
+    return {
+      fields: (await req.json()) as Record<string, unknown>,
+      imageFile: null,
+      evidenceFile: null,
+    };
   }
 
   const formData = await req.formData();
-  const payload: Record<string, unknown> = {};
+  const fields: Record<string, unknown> = {};
   for (const [key, val] of formData.entries()) {
-    if (typeof val === "string") {
-      if (key === "discount_rules" || key === "dietary_tags" || key === "payload_json") {
-        try {
-          payload[key] = JSON.parse(val);
-        } catch {
-          payload[key] = val;
-        }
-      } else {
-        payload[key] = val;
+    if (typeof val !== "string") continue;
+    if (key === "discount_rules" || key === "dietary_tags" || key === "payload_json") {
+      try {
+        fields[key] = JSON.parse(val);
+      } catch {
+        fields[key] = val;
       }
+    } else {
+      fields[key] = val;
     }
   }
 
-  const imageFile = formData.get("image_file");
-  if (imageFile instanceof File && imageFile.size > 0) {
-    const uploaded = await uploadPublicMedia({
-      buffer: Buffer.from(await imageFile.arrayBuffer()),
-      fileName: imageFile.name,
-      mimeType: imageFile.type,
-      folder: "listings",
-    });
-    payload.image_url = uploaded.publicUrl;
-  }
-
-  const evidenceFile = formData.get("evidence_file");
-  if (evidenceFile instanceof File && evidenceFile.size > 0) {
-    const uploaded = await uploadPrivateEvidence({
-      buffer: Buffer.from(await evidenceFile.arrayBuffer()),
-      fileName: evidenceFile.name,
-      mimeType: evidenceFile.type,
-      folder: "entitlements",
-    });
-    payload.evidence_storage_path = uploaded.storagePath;
-  }
-
-  return payload;
+  const fileOrNull = (key: string) => {
+    const value = formData.get(key);
+    return value instanceof File && value.size > 0 ? value : null;
+  };
+  return {
+    fields,
+    imageFile: fileOrNull("image_file"),
+    evidenceFile: fileOrNull("evidence_file"),
+  };
 }
 
 /**
@@ -223,8 +245,12 @@ export async function POST(req: NextRequest) {
     const authRes = await requireAuth(req, { csrf: true });
     if (authRes.response) return authRes.response;
 
-    const rawBody = await parseCreateListingPayload(req);
-    const parsed = createListingSchema.parse(rawBody);
+    const { fields, imageFile, evidenceFile } = await readCreateListingRequest(req);
+    // Evidence always comes from the file uploaded with this request, never from a typed path
+    const parsed = parseCreateListing({
+      ...fields,
+      evidence_storage_path: "entitlements/awaiting-upload",
+    });
 
     if (!canUserSellCategory(authRes.auth.user, parsed.category)) {
       const reason =
@@ -246,6 +272,40 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+    }
+
+    // Files are stored only after the permission and field checks above have passed
+    if (parsed.category === "event_ticket" || parsed.category === "bus_ticket") {
+      if (!evidenceFile) {
+        return NextResponse.json(
+          {
+            error: "Attach your ticket or booking proof (PDF, JPG, PNG or WebP) to submit for review.",
+            code: "EVIDENCE_REQUIRED",
+          },
+          { status: 400 }
+        );
+      }
+      const uploaded = await uploadPrivateEvidence({
+        buffer: Buffer.from(await evidenceFile.arrayBuffer()),
+        fileName: evidenceFile.name,
+        mimeType: evidenceFile.type,
+        folder: "entitlements",
+      });
+      parsed.evidence_storage_path = uploaded.storagePath;
+    }
+    if (
+      imageFile &&
+      (parsed.category === "food" ||
+        parsed.category === "event_ticket" ||
+        parsed.category === "bus_ticket")
+    ) {
+      const uploaded = await uploadPublicMedia({
+        buffer: Buffer.from(await imageFile.arrayBuffer()),
+        fileName: imageFile.name,
+        mimeType: imageFile.type,
+        folder: "listings",
+      });
+      parsed.image_url = uploaded.publicUrl;
     }
 
     const createdId = await withTransaction(
@@ -596,7 +656,6 @@ export async function POST(req: NextRequest) {
 
     const hydrated = await hydratePublicListings([createdId], {
       currentUserId: authRes.auth.user.id,
-      includeDraftDetails: true,
     });
 
     return NextResponse.json({ listing: hydrated[0] }, { status: 201 });

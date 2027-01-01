@@ -72,6 +72,9 @@ export function CountdownBadge({
   }, [deadline]);
 
   const remaining = calcTimeRemaining(deadline, nowMs);
+  // "Transfer closes in Expired" reads wrong, so the extra words go once time is up
+  const before = prefix && !remaining.expired ? `${prefix} ` : "";
+  const after = suffix && !remaining.expired ? ` ${suffix}` : "";
 
   useEffect(() => {
     if (remaining.expired && !expiredFiredRef.current && onExpire) {
@@ -95,7 +98,7 @@ export function CountdownBadge({
           remaining.expired
             ? "text-[#667085]"
             : isUrgent
-              ? "text-[#B9282E]"
+              ? "text-[#B91C1C]"
               : "text-[#162040]"
         } ${className}`}
       >
@@ -106,14 +109,14 @@ export function CountdownBadge({
               remaining.expired
                 ? "bg-[#667085]"
                 : isUrgent
-                  ? "bg-[#E6484D] animate-pulse"
+                  ? "bg-[#DC2626] animate-pulse"
                   : "bg-[#0B7A57]"
             }`}
           />
         )}
-        {prefix ? `${prefix} ` : ""}
+        {before}
         {textValue}
-        {suffix ? ` ${suffix}` : ""}
+        {after}
       </span>
     );
   }
@@ -122,11 +125,11 @@ export function CountdownBadge({
     dark: "bg-[#162040]/92 text-white border border-white/15 backdrop-blur-sm",
     coral: remaining.expired
       ? "bg-[#F2EFE9] text-[#667085] border border-[#E5E0D6]"
-      : "bg-[#E6484D] text-white border border-[#B9282E]/30",
+      : "bg-[#DC2626] text-white border border-[#B91C1C]/30",
     subtle: remaining.expired
       ? "bg-[#F2EFE9] text-[#667085] border border-[#E5E0D6]"
       : isUrgent
-        ? "bg-[#FDECEC] text-[#B9282E] border border-[#E6484D]/35"
+        ? "bg-[#FDECEC] text-[#B91C1C] border border-[#DC2626]/35"
         : "bg-[#F2EFE9] text-[#162040] border border-[#E5E0D6]",
   };
 
@@ -143,15 +146,15 @@ export function CountdownBadge({
               : variant === "coral"
                 ? "bg-white animate-pulse"
                 : isUrgent
-                  ? "bg-[#E6484D] animate-pulse"
+                  ? "bg-[#DC2626] animate-pulse"
                   : "bg-[#34D399]"
           }`}
         />
       )}
       <span>
-        {prefix ? `${prefix} ` : ""}
+        {before}
         {textValue}
-        {suffix ? ` ${suffix}` : ""}
+        {after}
       </span>
     </span>
   );

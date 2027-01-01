@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Bus, Calendar, MapPin, ShieldCheck, Ticket } from "lucide-react";
 import type { Listing } from "@/lib/types";
 import { formatBDT, formatDhakaTime } from "@/lib/format";
@@ -81,6 +82,18 @@ export function TicketStubCard({
         </div>
       )}
 
+      {!isBus && listing.image_url && (
+        <div className="relative aspect-[16/7] w-full bg-[#F2EFE9]">
+          <Image
+            src={listing.image_url}
+            alt=""
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+            className="object-cover"
+          />
+        </div>
+      )}
+
       {/* Upper Ticket Section */}
       <Link href={`/listings/${listing.id}`} className="flex-1 px-4 pt-4 pb-3.5">
         {isBus && bus ? (
@@ -131,7 +144,7 @@ export function TicketStubCard({
 
             <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
               <span className="rounded border border-[#E5E0D6] bg-[#F2EFE9] px-2 py-0.5 font-mono font-semibold text-[#162040]">
-                {evt?.seat_or_tier ?? "Verified Pass"}
+                {evt?.seat_or_tier ?? "Event Pass"}
               </span>
               <span className="inline-flex items-center gap-1 text-[#4B5563]">
                 <MapPin className="h-3 w-3 text-[#667085]" aria-hidden="true" />
@@ -155,12 +168,12 @@ export function TicketStubCard({
         } px-4 pt-3.5 pb-4`}
       >
         <div className="mb-3 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-[#059669]/25 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-semibold text-[#059669]">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-[#0B7A57]/25 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-semibold text-[#0B7A57]">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{isBus ? "Admin Verified Transfer" : "Verified Ticket Transfer"}</span>
+            <span>Checked by Admin</span>
           </span>
           <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
-            1 ticket available
+            {isAvailable ? "1 ticket available" : "No longer available"}
           </span>
         </div>
 
@@ -179,7 +192,7 @@ export function TicketStubCard({
             className={`inline-flex items-center justify-center rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
               !isAvailable
                 ? "border border-[#E5E0D6] bg-[#F5EFE6] text-[#71717A]"
-                : "bg-[#EA580C] text-white hover:bg-[#C2410C]"
+                : "bg-[#C2410C] text-white hover:bg-[#9A3412]"
             }`}
           >
             {!isAvailable ? "Unavailable" : isBus ? "Reserve Seat" : "Reserve Pass"}

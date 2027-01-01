@@ -110,8 +110,10 @@ async function handleCallback(req: NextRequest) {
       if (isIpn) {
         return NextResponse.json({ ok: true, ...settled });
       }
+      // 303 turns the gateway's POST into a plain page load
       return NextResponse.redirect(
-        `${appUrl}/checkout/${resolvedOrderId}?payment=declined`
+        `${appUrl}/checkout/${resolvedOrderId}?payment=declined`,
+        303
       );
     }
 
@@ -165,13 +167,14 @@ async function handleCallback(req: NextRequest) {
     }
 
     if (settled.disposition === "applied" || settled.orderStatus === "confirmed" || settled.orderStatus === "fulfilled") {
-      return NextResponse.redirect(`${appUrl}/orders/${resolvedOrderId}/success`);
+      return NextResponse.redirect(`${appUrl}/orders/${resolvedOrderId}/success`, 303);
     }
 
     const redirectFlag =
       settled.disposition === "refund_review" ? "refund_review" : "replayed";
     return NextResponse.redirect(
-      `${appUrl}/checkout/${resolvedOrderId}?payment=${redirectFlag}`
+      `${appUrl}/checkout/${resolvedOrderId}?payment=${redirectFlag}`,
+      303
     );
   } catch (err) {
     return handleApiError(err);

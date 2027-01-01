@@ -15,7 +15,7 @@ import {
   Store,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
-import { DhakaClockChip } from "@/components/CountdownBadge";
+
 import { StatusBadge } from "@/components/StatusBadge";
 import type { SellerType, User } from "@/lib/types";
 
@@ -43,12 +43,12 @@ export function getSellerTypeLabel(type: SellerType | string | null | undefined)
 }
 
 const SELLER_NAV = [
-  { href: "/seller/dashboard", label: "Dashboard & BI", Icon: LayoutDashboard },
-  { href: "/seller/listings/new", label: "Listing Studio", Icon: PlusCircle },
-  { href: "/seller/sales", label: "Sales & Fulfilment", Icon: ShoppingBag },
+  { href: "/seller/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+  { href: "/seller/listings/new", label: "New Listing", Icon: PlusCircle },
+  { href: "/seller/sales", label: "Orders", Icon: ShoppingBag },
   { href: "/seller/events/new", label: "Create Event", Icon: CalendarPlus },
   { href: "/seller/reviews", label: "Buyer Reviews", Icon: Star },
-  { href: "/seller-apply", label: "Seller KYC", Icon: BadgeCheck },
+  { href: "/seller-apply", label: "Verification", Icon: BadgeCheck },
 ];
 
 export interface SellerShellProps {
@@ -63,7 +63,7 @@ export interface SellerShellProps {
 export function SellerShell({
   title,
   subtitle,
-  eyebrow = "SELLER CONSOLE · BUSINESS + INDIVIDUAL ENTITLEMENT STUDIO",
+  eyebrow = "Seller Studio",
   actions,
   children,
   requireCommercialTypes,
@@ -99,8 +99,7 @@ export function SellerShell({
             Sign in to access Seller Studio
           </h1>
           <p className="mt-2 text-sm text-[#4B5563]">
-            Seller tools require an authenticated buyer account with Individual Reseller access or
-            approved Seller KYC verification.
+            Sign in with an account that can sell tickets, or apply to become a verified seller.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link
@@ -133,21 +132,19 @@ export function SellerShell({
             </div>
             <div className="min-w-0 flex-1">
               <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#8A5106]">
-                Seller Permissions Required
+                Selling is not turned on
               </p>
               <h1 className="mt-1 font-display text-2xl font-bold text-[#162040]">
-                Activate Selling or Complete Seller KYC
+                Start selling on LastCall
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-[#4B5563]">
                 Your account (<span className="font-mono text-xs text-[#162040]">{user.email}</span>
-                ) currently holds standard buyer privileges. You can self-activate{" "}
-                <strong>Individual Ticket Reseller</strong> access immediately for Event &amp;
-                Intercity Bus resale, or apply for Commercial Seller KYC to publish multi-unit
-                Surplus Food Rescue lots or organize events.
+                ) can only buy right now. Turn on <strong>ticket reselling</strong> to sell your own
+                event and bus tickets, or apply as a business to sell surplus food or run events.
               </p>
               {user.seller_profile && (
                 <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] px-4 py-3 text-sm">
-                  <span className="text-[#4B5563]">Current KYC Application:</span>
+                  <span className="text-[#4B5563]">Your application:</span>
                   <strong className="text-[#162040]">
                     {user.seller_profile.business_name ||
                       getSellerTypeLabel(user.seller_profile.seller_type)}
@@ -161,13 +158,13 @@ export function SellerShell({
                   className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#162040] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E2954]"
                 >
                   <BadgeCheck className="h-4 w-4" aria-hidden="true" />
-                  <span>Open Seller Onboarding &amp; KYC</span>
+                  <span>Start selling</span>
                 </Link>
                 <Link
                   href="/"
                   className="inline-flex items-center justify-center rounded-lg border border-[#E5E0D6] bg-white px-5 py-2.5 text-sm font-semibold text-[#162040] transition-colors hover:bg-[#F2EFE9]"
                 >
-                  Return to Catalogue
+                  Back to marketplace
                 </Link>
               </div>
             </div>
@@ -187,26 +184,25 @@ export function SellerShell({
         <div className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
           <div className="rounded-2xl border border-[#E5E0D6] bg-white p-8">
             <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#8A5106]">
-              Commercial Verification Required
+              Business sellers only
             </p>
             <h1 className="mt-1 font-display text-2xl font-bold text-[#162040]">
-              Commercial Verification Required for This Tool
+              You need business verification for this page
             </h1>
             <p className="mt-2 text-sm text-[#4B5563]">
-              This workspace requires an approved{" "}
+              This page is for an approved{" "}
               <strong className="text-[#162040]">
                 {requireCommercialTypes.map(getSellerTypeLabel).join(" or ")}
               </strong>{" "}
-              profile. Your current access permits{" "}
-              {approvedType ? getSellerTypeLabel(approvedType) : "Individual Ticket Reseller"}{" "}
-              submissions.
+              account. Yours is set up as{" "}
+              {approvedType ? getSellerTypeLabel(approvedType) : "Individual Ticket Reseller"}.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
                 href="/seller-apply"
                 className="inline-flex items-center justify-center rounded-lg bg-[#162040] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E2954]"
               >
-                Review / Update Seller KYC
+                View verification
               </Link>
               <Link
                 href="/seller/dashboard"
@@ -248,13 +244,13 @@ export function SellerShell({
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate max-w-[220px]">
               {user.seller_profile?.verification_status === "approved"
-                ? `KYC VERIFIED · ${businessLabel.toUpperCase()}`
+                ? `Verified · ${businessLabel}`
                 : user.role === "admin"
-                  ? "ADMIN SELLER ACCESS"
-                  : "INDIVIDUAL RESELLER ACTIVE"}
+                  ? "Admin access"
+                  : "Ticket reseller"}
             </span>
           </span>
-          <DhakaClockChip className="hidden sm:inline-flex" />
+
           {actions}
         </div>
       </div>
@@ -270,6 +266,7 @@ export function SellerShell({
             <Link
               key={href}
               href={href}
+              aria-current={isActive ? "page" : undefined}
               className={`inline-flex shrink-0 items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:text-sm ${
                 isActive
                   ? "border-[#162040] bg-[#162040] text-white shadow-xs"

@@ -239,7 +239,8 @@ export interface EligibilityDecisionSummary {
   observed_status: string;
   permitted_handover_method: string | null;
   eligibility_expires_at: string | null;
-  reason: string;
+  /** Seller and admins only. */
+  reason?: string;
   decided_at: string;
   reviewer_name?: string;
 }
@@ -249,6 +250,8 @@ export interface Listing {
   seller_id: number;
   seller_display_name: string;
   seller_type: SellerType;
+  /** True only for a commercial seller whose KYC an admin approved. */
+  seller_verified?: boolean;
   seller_rating?: number;
   seller_review_count?: number;
   seller_follower_count?: number;
@@ -404,6 +407,8 @@ export interface Order {
   exception_cases?: ExceptionCase[];
   ownership_history?: OwnershipHistoryEntry[];
   review?: Review | null;
+  /** Sent to the buyer only, while the order is confirmed and awaiting pickup or handover. */
+  handover_code?: string | null;
 }
 
 export interface WalletPass {
@@ -421,6 +426,8 @@ export interface WalletPass {
   fulfilment_method: string | null;
   seller_display_name: string;
   has_blocking_exception: boolean;
+  /** Present only while the order is confirmed and awaiting handover. */
+  handover_code: string | null;
   custody_status: "pending_handover" | "sealed_fulfilled" | "missed";
   event_details?: EventTicketDetails | null;
   bus_details?: BusTicketDetails | null;
@@ -527,6 +534,19 @@ export interface AuditLog {
   new_data: Record<string, unknown> | null;
   changed_at: string;
 }
+
+/** What the public leaderboard shows about a seller; revenue stays private. */
+export type VendorSummary = Pick<
+  SellerAnalytics,
+  | "seller_id"
+  | "seller_type"
+  | "business_name"
+  | "active_listings"
+  | "fulfilled_orders"
+  | "total_units_sold"
+  | "average_rating"
+  | "review_count"
+>;
 
 export interface SellerAnalytics {
   seller_id: number;

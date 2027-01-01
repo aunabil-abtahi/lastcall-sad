@@ -57,6 +57,10 @@ export function getPool(): Pool {
       idleTimeoutMillis: 20_000,
       connectionTimeoutMillis: 10_000,
     });
+    // An idle connection dropped by the pooler emits here; unhandled it would crash the process
+    globalThis.__lastcallPgPool.on("error", (err) => {
+      console.error("[db] idle client error:", err.message);
+    });
   }
 
   return globalThis.__lastcallPgPool;

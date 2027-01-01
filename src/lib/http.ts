@@ -1,6 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ZodError } from "zod";
+import { ZodError, type ZodIssue } from "zod";
 import { DatabaseNotConfiguredError, isPgErrorCode } from "./db";
+import { stripRequirementCodes } from "./format";
+
+/** Names the field, because zod's default texts ("Required", "Number must be ...") do not. */
+function describeValidationIssue(issue: ZodIssue | undefined): string {
+  if (!issue) return "Validation failed.";
+  const message = stripRequirementCodes(issue.message);
+  const isGeneric = /^(Required|Number must|String must|Array must|Expected|Invalid)/.test(message);
+  const field = issue.path.filter((part) => typeof part === "string").join(" ");
+  if (!isGeneric || !field) return message;
+  const label = field
+    .replace(/_minor\b/, "")
+    .replace(/_(at|id)\b/, "")
+    .replace(/_/g, " ");
+  return `${label.charAt(0).toUpperCase()}${label.slice(1)}: ${message}`;
+}
 
 export function getClientIp(req: NextRequest): string | null {
   const xff = req.headers.get("x-forwarded-for");
@@ -19,7 +34,19 @@ export function parsePositiveIntId(raw: string | undefined | null): number | nul
   return parsed;
 }
 
+/** Escapes `%`, `_` and `\` so user text is matched literally inside an ILIKE pattern. */
+export function escapeLikePattern(text: string): string {
+  return text.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export function handleApiError(err: unknown): NextResponse {
+  if (err instanceof SyntaxError) {
+    return NextResponse.json(
+      { error: "The request body is not valid JSON.", code: "INVALID_JSON" },
+      { status: 400 }
+    );
+  }
+
   if (err instanceof DatabaseNotConfiguredError) {
     return NextResponse.json(
       { error: err.message, code: err.code },
@@ -36,7 +63,7 @@ export function handleApiError(err: unknown): NextResponse {
     const customErr = err as { httpStatus: number; message?: string; code?: string };
     return NextResponse.json(
       {
-        error: customErr.message ?? "Request rejected.",
+        error: stripRequirementCodes(customErr.message ?? "Request rejected."),
         ...(customErr.code ? { code: customErr.code } : {}),
       },
       { status: customErr.httpStatus }
@@ -52,7 +79,7 @@ export function handleApiError(err: unknown): NextResponse {
     }
     return NextResponse.json(
       {
-        error: err.issues[0]?.message ?? "Validation failed.",
+        error: describeValidationIssue(err.issues[0]),
         code: "VALIDATION_ERROR",
         details: { fieldErrors },
       },
@@ -66,7 +93,7 @@ export function handleApiError(err: unknown): NextResponse {
       return NextResponse.json(
         {
           error:
-            "Duplicate canonical ticket or PNR reference detected across active or sold units (FR-EVENT-03 / FR-BUS-02).",
+            "This ticket or PNR reference is already listed or sold on LastCall. If it is your own expired listing, withdraw that one first.",
           code: "DUPLICATE_CANONICAL_REF",
         },
         { status: 409 }
@@ -91,10 +118,13 @@ export function handleApiError(err: unknown): NextResponse {
   }
 
   if (isPgErrorCode(err, "23514")) {
+    // Our own triggers raise readable messages; a plain CHECK failure only names the constraint
+    const constraint = (err as { constraint?: string }).constraint;
+    if (constraint) console.error("[api] check constraint failed:", constraint, err);
     const msg =
-      err instanceof Error && err.message
-        ? err.message
-        : "Database integrity constraint rejected this operation.";
+      !constraint && err instanceof Error && err.message
+        ? stripRequirementCodes(err.message)
+        : "That change is not allowed in the record's current state. Refresh and try again.";
     return NextResponse.json({ error: msg, code: "CONSTRAINT_VIOLATION" }, { status: 400 });
   }
 
@@ -105,7 +135,8 @@ export function handleApiError(err: unknown): NextResponse {
     );
   }
 
-  // Never leak stack traces, DB credentials, or secrets in API responses (NFR-SEC-10)
+  // Log the cause here; the response must never carry stack traces or secrets (NFR-SEC-10)
+  console.error("[api] unexpected error:", err);
   return NextResponse.json(
     { error: "An unexpected server error occurred. Please try again.", code: "INTERNAL_ERROR" },
     { status: 500 }

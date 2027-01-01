@@ -53,7 +53,7 @@ const STATUS_MAP: Record<string, StatusStyle> = {
     Icon: Ban,
   },
   draft: {
-    label: "Draft-Only",
+    label: "Draft",
     classes: "bg-[#F2EFE9] text-[#8A5106] border-[#C97A10]/45",
     Icon: FileEdit,
   },
@@ -68,13 +68,13 @@ const STATUS_MAP: Record<string, StatusStyle> = {
     Icon: Clock,
   },
   approved: {
-    label: "Verified",
+    label: "Approved",
     classes: "bg-[#E9F7F1] text-[#0B7A57] border-[#0B7A57]/25",
     Icon: ShieldCheck,
   },
   rejected: {
     label: "Rejected",
-    classes: "bg-[#FDECEC] text-[#B9282E] border-[#E6484D]/35",
+    classes: "bg-[#FDECEC] text-[#B91C1C] border-[#DC2626]/35",
     Icon: XCircle,
   },
   expired: {
@@ -101,12 +101,12 @@ const STATUS_MAP: Record<string, StatusStyle> = {
   },
   missed: {
     label: "Missed",
-    classes: "bg-white text-[#B9282E] border-[#E6484D]",
+    classes: "bg-white text-[#B91C1C] border-[#DC2626]",
     Icon: AlertTriangle,
   },
   declined: {
     label: "Declined",
-    classes: "bg-[#FDECEC] text-[#B9282E] border-[#E6484D]/40",
+    classes: "bg-[#FDECEC] text-[#B91C1C] border-[#DC2626]/40",
     Icon: XCircle,
   },
   voided: {
@@ -133,7 +133,7 @@ const STATUS_MAP: Record<string, StatusStyle> = {
   },
   failed: {
     label: "Failed",
-    classes: "bg-[#FDECEC] text-[#B9282E] border-[#E6484D]/35",
+    classes: "bg-[#FDECEC] text-[#B91C1C] border-[#DC2626]/35",
     Icon: XCircle,
   },
   refund_review: {
@@ -142,7 +142,7 @@ const STATUS_MAP: Record<string, StatusStyle> = {
     Icon: AlertTriangle,
   },
   ignored_replay: {
-    label: "Idempotent Replay",
+    label: "Duplicate Ignored",
     classes: "bg-[#F2EFE9] text-[#162040] border-[#E5E0D6]",
     Icon: ShieldCheck,
   },
@@ -154,23 +154,23 @@ const STATUS_MAP: Record<string, StatusStyle> = {
 
   // Exception & Moderation statuses
   open_blocking: {
-    label: "Blocking Exception",
-    classes: "bg-[#FDECEC] text-[#B9282E] border-[#E6484D]",
+    label: "Handover Paused",
+    classes: "bg-[#FDECEC] text-[#B91C1C] border-[#DC2626]",
     Icon: ShieldAlert,
   },
   resolved_allow_fulfilment: {
-    label: "Exception Cleared",
+    label: "Handover Allowed",
     classes: "bg-[#E9F7F1] text-[#0B7A57] border-[#0B7A57]/25",
     Icon: CheckCircle2,
   },
   resolved_cancelled: {
-    label: "Exception Cancelled",
+    label: "Order Cancelled",
     classes: "bg-[#F2EFE9] text-[#4B5563] border-[#E5E0D6]",
     Icon: Ban,
   },
   open: {
     label: "Open",
-    classes: "bg-[#FDECEC] text-[#B9282E] border-[#E6484D]/35",
+    classes: "bg-[#FDECEC] text-[#B91C1C] border-[#DC2626]/35",
     Icon: AlertOctagon,
   },
   reviewing: {
@@ -180,7 +180,7 @@ const STATUS_MAP: Record<string, StatusStyle> = {
   },
   resolved_upheld: {
     label: "Upheld",
-    classes: "bg-[#FDECEC] text-[#B9282E] border-[#E6484D]/40",
+    classes: "bg-[#FDECEC] text-[#B91C1C] border-[#DC2626]/40",
     Icon: ShieldAlert,
   },
   dismissed: {
@@ -196,7 +196,7 @@ const STATUS_MAP: Record<string, StatusStyle> = {
     Icon: Clock,
   },
   sealed_fulfilled: {
-    label: "Custody Sealed",
+    label: "Handed Over",
     classes: "bg-[#E9F7F1] text-[#0B7A57] border-[#0B7A57]/30",
     Icon: ShieldCheck,
   },
@@ -224,7 +224,7 @@ const STATUS_MAP: Record<string, StatusStyle> = {
   },
   blocked: {
     label: "Blocked",
-    classes: "bg-[#FDECEC] text-[#B9282E] border-[#E6484D]/40",
+    classes: "bg-[#FDECEC] text-[#B91C1C] border-[#DC2626]/40",
     Icon: Ban,
   },
 };

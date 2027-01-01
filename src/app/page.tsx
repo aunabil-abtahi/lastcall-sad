@@ -1,4 +1,5 @@
 import React from "react";
+import { ACTIVE_SELLER_CONDITION } from "@/lib/catalogue";
 import { isDatabaseConfigured, query } from "@/lib/db";
 import { hydratePublicListings } from "@/lib/listings-query";
 import type { Location } from "@/lib/types";
@@ -18,6 +19,7 @@ async function loadInitialMarketplaceData(): Promise<MarketplaceInitialData | un
         `
         SELECT vc.listing_id, NOW()::TEXT AS server_now
         FROM public.view_public_catalogue vc
+        WHERE ${ACTIVE_SELLER_CONDITION}
         ORDER BY vc.sales_cutoff_at ASC
         LIMIT 150
         `
@@ -27,6 +29,7 @@ async function loadInitialMarketplaceData(): Promise<MarketplaceInitialData | un
         SELECT vc.listing_id, NOW()::TEXT AS server_now
         FROM public.view_public_catalogue vc
         WHERE vc.sales_cutoff_at <= NOW() + INTERVAL '60 minutes'
+          AND ${ACTIVE_SELLER_CONDITION}
         ORDER BY vc.sales_cutoff_at ASC
         LIMIT 12
         `
@@ -50,7 +53,6 @@ async function loadInitialMarketplaceData(): Promise<MarketplaceInitialData | un
 
     const hydratedAll = await hydratePublicListings(unionIds, {
       currentUserId: null,
-      includeDraftDetails: false,
       nowMs,
     });
     const hydratedById = new Map(hydratedAll.map((item) => [item.id, item]));
@@ -68,7 +70,9 @@ async function loadInitialMarketplaceData(): Promise<MarketplaceInitialData | un
       locations: locRes.rows,
       serverNow,
     };
-  } catch {
+  } catch (err) {
+    // The client component retries through /api/listings and shows its own error state
+    console.error("[home] initial marketplace load failed:", err);
     return undefined;
   }
 }

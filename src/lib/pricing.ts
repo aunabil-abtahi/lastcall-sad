@@ -64,6 +64,17 @@ export function validateDiscountRules(
     }
   }
 
+  // The price may only fall as the cutoff gets closer
+  const towardsCutoff = [...rules].sort((a, b) => b.threshold_minutes - a.threshold_minutes);
+  for (let i = 1; i < towardsCutoff.length; i++) {
+    if (towardsCutoff[i].discount_percent <= towardsCutoff[i - 1].discount_percent) {
+      return {
+        valid: false,
+        error: `The discount at ${towardsCutoff[i].threshold_minutes} minutes before cutoff must be larger than the one at ${towardsCutoff[i - 1].threshold_minutes} minutes.`,
+      };
+    }
+  }
+
   return { valid: true };
 }
 

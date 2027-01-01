@@ -9,7 +9,11 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { stripRequirementCodes } from "@/lib/format";
 import type { ApiErrorResponse, AuthMeResponse, User } from "@/lib/types";
+
+/** Fired when the server answers 401, so the app notices an expired session at once. */
+const SESSION_EXPIRED_EVENT = "lastcall:session-expired";
 
 export class ApiError extends Error {
   status: number;
@@ -131,16 +135,21 @@ export async function apiFetch<T = unknown>(
   }
 
   if (!res.ok) {
+    if (res.status === 401 && !url.startsWith("/api/auth/")) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
     const errBody = (parsed ?? {}) as Partial<ApiErrorResponse>;
     const message =
-      errBody.error ||
+      (errBody.error && stripRequirementCodes(errBody.error)) ||
       (res.status === 401
         ? "Please sign in to continue."
         : res.status === 403
           ? "You do not have permission to perform this action."
-          : res.status === 429
-            ? "Too many attempts. Please wait before trying again."
-            : `Request failed with status ${res.status}`);
+          : res.status === 413
+            ? "That file is too large. Please use one under 4 MB."
+            : res.status === 429
+              ? "Too many attempts. Please wait before trying again."
+              : "Something went wrong on our side. Please try again.");
     throw new ApiError(message, res.status, errBody.code, errBody.details);
   }
 
@@ -179,7 +188,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       if (!mountedRef.current) return data;
 
-      setUser(data.authenticated ? data.user : null);
+      // Keep the same object when nothing changed, so forms that depend on `user` are not reset
+      const nextUser = data.authenticated ? data.user : null;
+      setUser((prev) => (JSON.stringify(prev) === JSON.stringify(nextUser) ? prev : nextUser));
       setCsrfToken(data.csrfToken ?? null);
       setCachedCsrfToken(data.csrfToken ?? null);
       setUnreadNotifications(data.unreadNotifications ?? 0);
@@ -192,12 +203,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       return data;
     } catch {
-      if (mountedRef.current) {
-        setUser(null);
-        setCsrfToken(null);
-        setCachedCsrfToken(null);
-        setUnreadNotifications(0);
-      }
+      // A failed request says nothing about the session, so keep what we already know
       return null;
     } finally {
       if (mountedRef.current) {
@@ -227,8 +233,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     mountedRef.current = true;
     void refresh();
+    const onSessionExpired = () => void refresh();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
     return () => {
       mountedRef.current = false;
+      window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
     };
   }, [refresh]);
 

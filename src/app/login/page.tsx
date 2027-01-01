@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { User } from "@/lib/types";
 import { ApiError, useAuth } from "@/components/AuthProvider";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { BrandMark } from "@/components/BrandMark";
 import {
   ErrorBanner,
@@ -91,7 +92,7 @@ function LoginFormContent() {
   const [submitting, setSubmitting] = useState(false);
   const [filledNotice, setFilledNotice] = useState<string | null>(null);
 
-  const nextUrl = searchParams.get("next");
+  const nextUrl = safeNextPath(searchParams.get("next"));
 
   const doSignIn = async (loginEmail: string, loginPassword: string) => {
     setEmailError(null);
@@ -116,12 +117,7 @@ function LoginFormContent() {
       });
       await refresh();
 
-      if (
-        nextUrl &&
-        nextUrl.startsWith("/") &&
-        !nextUrl.startsWith("//") &&
-        !nextUrl.startsWith("/\\")
-      ) {
+      if (nextUrl) {
         router.push(nextUrl);
       } else if (res.user.role === "admin") {
         router.push("/admin");
@@ -185,7 +181,7 @@ function LoginFormContent() {
         <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
           <div>
             <label htmlFor="login-email" className="block text-sm font-semibold text-[#162040]">
-              Email Address <span className="text-[#E6484D]">*</span>
+              Email Address <span className="text-[#DC2626]">*</span>
             </label>
             <input
               id="login-email"
@@ -207,7 +203,7 @@ function LoginFormContent() {
               htmlFor="login-password"
               className="block text-sm font-semibold text-[#162040]"
             >
-              Password <span className="text-[#E6484D]">*</span>
+              Password <span className="text-[#DC2626]">*</span>
             </label>
             <div className="relative mt-1.5">
               <input
@@ -320,7 +316,9 @@ function LoginFormContent() {
 
         <p className="mt-6 text-center text-xs text-[#4B5563]">
           New to LastCall Bangladesh?{" "}
-          <Link href="/register" className="font-semibold text-[#162040] underline hover:text-[#0B7A57]">
+          <Link
+            href={nextUrl ? `/register?next=${encodeURIComponent(nextUrl)}` : "/register"}
+            className="font-semibold text-[#162040] underline hover:text-[#0B7A57]">
             Create a free Buyer account
           </Link>
         </p>

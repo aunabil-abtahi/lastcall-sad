@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
           COALESCE((
             SELECT SUM(quoted_amount_minor)
             FROM public.orders
-            WHERE order_status IN ('confirmed', 'fulfilled', 'missed')
+            WHERE order_status IN ('confirmed', 'fulfilled')
           ), 0)::BIGINT AS gross_rescued_volume_minor,
           (SELECT COUNT(*)::INT FROM public.orders WHERE order_status = 'held' AND hold_expires_at > NOW()) AS active_exclusive_holds,
           (SELECT COUNT(*)::INT FROM public.listings WHERE listing_status = 'pending_review') AS pending_eligibility_count,

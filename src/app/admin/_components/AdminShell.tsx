@@ -21,11 +21,11 @@ import { useAuth } from "@/components/AuthProvider";
 const ADMIN_NAV = [
   { href: "/admin", label: "Overview", Icon: LayoutGrid, exact: true },
   { href: "/admin/eligibility", label: "Ticket Approvals", Icon: FileSearch },
-  { href: "/admin/reports", label: "Reports & Disputes", Icon: Flag },
+  { href: "/admin/reports", label: "Reports", Icon: Flag },
   { href: "/admin/orders", label: "Orders & Refunds", Icon: ShoppingCart },
-  { href: "/admin/sellers", label: "Seller KYC", Icon: BadgeCheck },
+  { href: "/admin/sellers", label: "Sellers", Icon: BadgeCheck },
   { href: "/admin/users", label: "Users", Icon: Users },
-  { href: "/admin/audit-logs", label: "Audit Logs", Icon: ScrollText },
+  { href: "/admin/audit-logs", label: "Change Log", Icon: ScrollText },
   { href: "/admin/demo-studio", label: "System Tools", Icon: FlaskConical },
 ];
 
@@ -40,7 +40,7 @@ export interface AdminShellProps {
 export function AdminShell({
   title,
   subtitle,
-  eyebrow = "ADMIN OPERATIONS · TRUST & MODERATION",
+  eyebrow = "Administration",
   actions,
   children,
 }: AdminShellProps) {
@@ -74,8 +74,7 @@ export function AdminShell({
             Administrator Sign-In Required
           </h1>
           <p className="mt-2 text-sm text-[#4B5563]">
-            The Admin Operations portal, Ticket Approvals, and Audit Logs require an
-            authenticated administrator account.
+            Sign in with an administrator account to continue.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
@@ -99,25 +98,24 @@ export function AdminShell({
   if (user.role !== "admin") {
     return (
       <div className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
-        <div className="rounded-2xl border border-[#E6484D]/45 bg-white p-8">
+        <div className="rounded-2xl border border-[#DC2626]/45 bg-white p-8">
           <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FDECEC] text-[#B9282E]">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FDECEC] text-[#B91C1C]">
               <ShieldAlert className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
-              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#B9282E]">
-                ACCESS RESTRICTED · ADMIN ONLY
+              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#B91C1C]">
+                Administrators only
               </p>
               <h1 className="mt-1 font-display text-2xl font-bold text-[#162040]">
-                Administrator Privileges Required
+                You cannot open this page
               </h1>
               <p className="mt-2 text-sm text-[#4B5563]">
                 Signed in as <strong className="text-[#162040]">{user.email}</strong> (role:{" "}
                 <code className="rounded bg-[#F2EFE9] px-1.5 py-0.5 font-mono text-xs">
                   {user.role}
                 </code>
-                ). Admin desks, Private Evidence signed URLs, and moderation controls are strictly
-                restricted to administrator accounts.
+                ). This area is only for administrators.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link
@@ -154,10 +152,10 @@ export function AdminShell({
           <p className="mt-1 text-sm text-[#4B5563]">{subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#162040]/20 bg-[#162040] px-3 py-1 font-mono text-xs font-semibold text-white whitespace-nowrap">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#34D399]" aria-hidden="true" />
-            <span>Admin · {user.full_name}</span>
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#162040]/20 bg-[#162040] px-3 py-1 font-mono text-xs font-semibold text-white">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#34D399]" aria-hidden="true" />
+            <span className="truncate">Admin · {user.full_name}</span>
           </span>
           {actions}
         </div>
@@ -176,6 +174,7 @@ export function AdminShell({
             <Link
               key={href}
               href={href}
+              aria-current={isActive ? "page" : undefined}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:text-sm ${
                 isActive
                   ? "border-[#162040] bg-[#162040] text-white shadow-xs"

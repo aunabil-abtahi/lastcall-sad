@@ -19,7 +19,8 @@ import {
   SuccessToast,
 } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
-import { formatBDTExact, formatDhakaDateTime } from "@/lib/format";
+import { useConfirm } from "@/components/useConfirm";
+import { formatBDTExact, formatDhakaDateTime, formatHandoverMethod, formatOrderRef } from "@/lib/format";
 import type { Order, OrderStatus } from "@/lib/types";
 import { SellerShell } from "../_components/SellerShell";
 
@@ -30,10 +31,12 @@ interface OrdersListResponse {
 
 const FILTER_TABS: { key: "all" | OrderStatus; label: string }[] = [
   { key: "all", label: "All Orders" },
-  { key: "confirmed", label: "Payment Verified (To Fulfil)" },
-  { key: "held", label: "Held" },
-  { key: "fulfilled", label: "Fulfilled" },
+  { key: "confirmed", label: "Ready to hand over" },
+  { key: "held", label: "Awaiting payment" },
+  { key: "fulfilled", label: "Handed over" },
   { key: "missed", label: "Missed" },
+  { key: "cancelled", label: "Cancelled" },
+  { key: "expired", label: "Expired" },
   { key: "declined", label: "Declined" },
   { key: "voided", label: "Voided" },
 ];
@@ -48,6 +51,8 @@ export default function SellerSalesPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | OrderStatus>("all");
   const [fulfillingId, setFulfillingId] = useState<number | null>(null);
   const [notesByOrder, setNotesByOrder] = useState<Record<number, string>>({});
+  const [codesByOrder, setCodesByOrder] = useState<Record<number, string>>({});
+  const { confirm, confirmDialog } = useConfirm();
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -70,7 +75,14 @@ export default function SellerSalesPage() {
   }, [loadOrders]);
 
   const handleFulfil = async (order: Order) => {
-    if (order.has_blocking_exception) return;
+    const handoverCode = (codesByOrder[order.id] ?? "").trim();
+    if (order.has_blocking_exception || !handoverCode) return;
+    const accepted = await confirm({
+      title: `Hand over order ${formatOrderRef(order.id)}?`,
+      message: `This marks ${order.quantity} × ${order.listing_title ?? "this order"} as received by ${order.buyer_name || "the buyer"}. It cannot be undone.`,
+      confirmLabel: "Confirm handover",
+    });
+    if (!accepted) return;
     setFulfillingId(order.id);
     setError(null);
     setToast(null);
@@ -85,21 +97,22 @@ export default function SellerSalesPage() {
       await apiFetch(`/api/orders/${order.id}/fulfil`, {
         method: "POST",
         json: {
+          handover_code: handoverCode,
           ...(approvedMethod ? { fulfilment_method: approvedMethod } : {}),
           fulfilment_note: notesByOrder[order.id]?.trim() || undefined,
         },
       });
       setToast(
         order.listing_category === "event_ticket" || order.listing_category === "bus_ticket"
-          ? `Order #ORD-${order.id} fulfilled and ticket ownership transferred to the buyer.`
-          : `Order #ORD-${order.id} pickup confirmed and marked Fulfilled.`
+          ? `Order ${formatOrderRef(order.id)} is complete and the ticket now belongs to the buyer.`
+          : `Pickup confirmed for order ${formatOrderRef(order.id)}.`
       );
       await loadOrders();
     } catch (err) {
       setError(
         err instanceof ApiError
           ? err.message
-          : `Unable to fulfil order #ORD-${order.id}.`
+          : `Could not complete order ${formatOrderRef(order.id)}.`
       );
     } finally {
       setFulfillingId(null);
@@ -114,7 +127,7 @@ export default function SellerSalesPage() {
   return (
     <SellerShell
       title="Seller Orders & Handover"
-      subtitle="Verify in-person food pickups and authorized Event / Intercity Bus counter handovers before deadlines."
+      subtitle="Ask the buyer for their handover code, then confirm the pickup or ticket handover before its deadline."
       actions={
         <button
           type="button"
@@ -122,13 +135,14 @@ export default function SellerSalesPage() {
           className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E0D6] bg-white px-3.5 py-2 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9] cursor-pointer"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-          <span>Sync Queue</span>
+          <span>Refresh</span>
         </button>
       }
     >
+      {confirmDialog}
       {error && (
         <ErrorBanner
-          title="Fulfilment Action Blocked"
+          title="Something went wrong"
           message={error}
           onRetry={() => void loadOrders()}
           className="mb-5"
@@ -136,7 +150,7 @@ export default function SellerSalesPage() {
       )}
       {toast && (
         <SuccessToast
-          title="Handover / Pickup Confirmed"
+          title="Handover confirmed"
           message={toast}
           onDismiss={() => setToast(null)}
           className="mb-5"
@@ -156,6 +170,7 @@ export default function SellerSalesPage() {
               key={tab.key}
               type="button"
               onClick={() => setStatusFilter(tab.key)}
+              aria-pressed={active}
               className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 active
                   ? "border-[#162040] bg-[#162040] text-white"
@@ -170,7 +185,7 @@ export default function SellerSalesPage() {
 
       {/* Orders Feed */}
       <div className="mt-5 space-y-4">
-        {loading ? (
+        {loading && orders.length === 0 ? (
           <div className="space-y-4 animate-pulse">
             {[0, 1, 2].map((i) => (
               <div key={i} className="h-36 rounded-2xl border border-[#E5E0D6] bg-white" />
@@ -178,8 +193,8 @@ export default function SellerSalesPage() {
           </div>
         ) : filtered.length === 0 ? (
           <EmptyState
-            title="No incoming orders in this view"
-            description="Orders reserved or paid by buyers for your food lots, event passes, or bus seats will appear here with live pickup/handover countdowns."
+            title="No orders here"
+            description="Orders for your food, event tickets or bus seats will appear here."
             icon={<ShoppingBag className="h-5 w-5" aria-hidden="true" />}
           />
         ) : (
@@ -196,7 +211,7 @@ export default function SellerSalesPage() {
                 key={order.id}
                 className={`rounded-2xl border bg-white p-5 ${
                   isBlocked
-                    ? "border-[#E6484D] ring-1 ring-[#E6484D]/20"
+                    ? "border-[#DC2626] ring-1 ring-[#DC2626]/20"
                     : "border-[#E5E0D6]"
                 }`}
               >
@@ -204,7 +219,7 @@ export default function SellerSalesPage() {
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-bold text-[#162040]">
-                        #ORD-{order.id}
+                        {formatOrderRef(order.id)}
                       </span>
                       <StatusBadge status={order.order_status} size="md" />
                       {order.listing_category && (
@@ -239,7 +254,7 @@ export default function SellerSalesPage() {
                       </span>
                       <span>
                         Order Total:{" "}
-                        <strong className="font-mono text-[#059669] tabular-nums">
+                        <strong className="font-mono text-[#0B7A57] tabular-nums">
                           {formatBDTExact(order.quoted_amount_minor)}
                         </strong>
                       </span>
@@ -253,18 +268,19 @@ export default function SellerSalesPage() {
                             deadline={order.hold_expires_at}
                             serverNow={serverNow}
                             variant="subtle"
+                            onExpire={() => void loadOrders()}
                           />
                         </span>
                       )}
                       <span className="text-[#667085]">
-                        Fulfilment Deadline:{" "}
+                        Handover deadline:{" "}
                         <span className="font-mono font-medium text-[#162040] tabular-nums">
                           {formatDhakaDateTime(order.fulfilment_deadline_at)}
                         </span>
                       </span>
                       {order.fulfilled_at && (
                         <span className="text-[#0B7A57]">
-                          Fulfilled:{" "}
+                          Handed over:{" "}
                           <span className="font-mono font-semibold tabular-nums">
                             {formatDhakaDateTime(order.fulfilled_at)}
                           </span>
@@ -279,14 +295,40 @@ export default function SellerSalesPage() {
                       href={`/orders/${order.id}`}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-1.5 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9]"
                     >
-                      <span>Inspect Order Audit Trace</span>
+                      <span>View order details</span>
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
 
                     {isConfirmed && !isBlocked && (
                       <div className="w-full space-y-2 rounded-xl border border-[#0B7A57]/25 bg-[#E9F7F1]/60 p-3">
+                        <label
+                          htmlFor={`handover-code-${order.id}`}
+                          className="block text-xs font-semibold text-[#162040]"
+                        >
+                          Buyer&apos;s handover code
+                        </label>
+                        <input
+                          id={`handover-code-${order.id}`}
+                          type="text"
+                          autoComplete="off"
+                          autoCapitalize="characters"
+                          maxLength={32}
+                          value={codesByOrder[order.id] ?? ""}
+                          onChange={(e) =>
+                            setCodesByOrder((prev) => ({
+                              ...prev,
+                              [order.id]: e.target.value.toUpperCase(),
+                            }))
+                          }
+                          className="w-full rounded-md border border-[#0B7A57]/45 bg-white px-2.5 py-2 font-mono text-sm tracking-widest text-[#111827]"
+                        />
+                        <p className="text-[11px] text-[#065F46]">
+                          The buyer sees this code on their order page. Enter it only when you hand
+                          over the {isTicket ? "ticket" : "food"}.
+                        </p>
                         <input
                           type="text"
+                          aria-label={`Optional note for order ${formatOrderRef(order.id)}`}
                           value={notesByOrder[order.id] ?? ""}
                           onChange={(e) =>
                             setNotesByOrder((prev) => ({
@@ -294,16 +336,14 @@ export default function SellerSalesPage() {
                               [order.id]: e.target.value,
                             }))
                           }
-                          placeholder={
-                            isTicket
-                              ? "Optional counter / gate handover note..."
-                              : "Optional counter pickup verification note..."
-                          }
+                          placeholder="Optional note"
                           className="w-full rounded-md border border-[#E5E0D6] bg-white px-2.5 py-1.5 text-xs text-[#111827] placeholder:text-[#667085]"
                         />
                         <button
                           type="button"
-                          disabled={fulfillingId === order.id}
+                          disabled={
+                            fulfillingId === order.id || !(codesByOrder[order.id] ?? "").trim()
+                          }
                           onClick={() => void handleFulfil(order)}
                           className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#0B7A57] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#096347] disabled:opacity-60 cursor-pointer"
                         >
@@ -311,13 +351,14 @@ export default function SellerSalesPage() {
                           <span>
                             {fulfillingId === order.id
                               ? "Confirming..."
-                              : "Confirm Pickup / Counter Handover (Fulfil)"}
+                              : isTicket
+                                ? "Confirm ticket handover"
+                                : "Confirm pickup"}
                           </span>
                         </button>
                         {isTicket && (
                           <p className="text-[11px] text-[#065F46]">
-                            Seals immutable custody transfer in{" "}
-                            <code className="font-mono">ticket_ownership_history</code>.
+                            The ticket moves to the buyer once you confirm.
                           </p>
                         )}
                       </div>
@@ -328,17 +369,17 @@ export default function SellerSalesPage() {
                         type="button"
                         disabled
                         aria-disabled="true"
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E6484D]/50 bg-[#FDECEC] px-4 py-2.5 text-xs font-semibold text-[#B9282E] cursor-not-allowed"
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#DC2626]/50 bg-[#FDECEC] px-4 py-2.5 text-xs font-semibold text-[#B91C1C] cursor-not-allowed"
                       >
                         <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                        <span>Fulfilment Blocked (Admin Review Open)</span>
+                        <span>Paused for admin review</span>
                       </button>
                     )}
 
                     {order.order_status === "fulfilled" && (
                       <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#0B7A57]/30 bg-[#E9F7F1] px-3 py-1.5 text-xs font-semibold text-[#0B7A57]">
                         <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                        <span>{order.fulfilment_method || "Handover Verified"}</span>
+                        <span>{formatHandoverMethod(order.fulfilment_method || "Handed over")}</span>
                       </div>
                     )}
                   </div>
@@ -346,16 +387,15 @@ export default function SellerSalesPage() {
 
                 {/* SRS D6 Blocking Exception Detailed Notice */}
                 {isBlocked && (
-                  <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#E6484D] bg-[#FDECEC] p-3.5 text-xs text-[#991B1B]">
-                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#E6484D]" aria-hidden="true" />
+                  <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#DC2626] bg-[#FDECEC] p-3.5 text-xs text-[#991B1B]">
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
                     <div>
-                      <p className="font-semibold text-[#B9282E]">
-                        Handover Paused — Admin Review Active
+                      <p className="font-semibold text-[#B91C1C]">
+                        Handover paused
                       </p>
                       <p className="mt-0.5">
-                        An administrator upheld a report affecting this paid order. Pickup /
-                        handover cannot be confirmed until an administrator clears the exception
-                        case. Original payment remains preserved and stock is never auto-restocked.
+                        An administrator is reviewing a report about this order. You can hand it
+                        over once the review is cleared.
                       </p>
                     </div>
                   </div>

@@ -466,7 +466,7 @@ BEGIN
     ) VALUES (
         v_lst_ev_indie, 'GA Pass #A-104', 'available', NOW() + INTERVAL '70 hours',
         NOW() + INTERVAL '71 hours', 'dhaka-live-events',
-        encode(sha256('dhaka-live-events|INDIE-2026-GA-A104'::BYTEA), 'hex'),
+        encode(sha256('dhaka-live-events:INDIE2026GAA104'::BYTEA), 'hex'),
         v_events_id
     ) RETURNING id INTO v_su_id;
 
@@ -513,7 +513,7 @@ BEGIN
     ) VALUES (
         v_lst_ev_tech, 'Delegate Pass #DEL-088', 'available', NOW() + INTERVAL '116 hours',
         NOW() + INTERVAL '118 hours', 'dhaka-live-events',
-        encode(sha256('dhaka-live-events|TECH-2026-DEL-088'::BYTEA), 'hex'),
+        encode(sha256('dhaka-live-events:TECH2026DEL088'::BYTEA), 'hex'),
         v_reseller_id
     ) RETURNING id INTO v_su_id;
 
@@ -560,7 +560,7 @@ BEGIN
     ) VALUES (
         v_lst_ev_scifi, 'VIP Recliner R-12', 'available', NOW() + INTERVAL '17 hours',
         NOW() + INTERVAL '17 hours 30 minutes', 'star-cineplex-bd',
-        encode(sha256('star-cineplex-bd|SCIFI-2026-VIP-R12'::BYTEA), 'hex'),
+        encode(sha256('star-cineplex-bd:SCIFI2026VIPR12'::BYTEA), 'hex'),
         v_events_id
     ) RETURNING id INTO v_su_id;
 
@@ -611,7 +611,7 @@ BEGIN
     ) VALUES (
         v_lst_bus_cxb, 'Coach GL-701 · Seat B-4', 'available', NOW() + INTERVAL '44 hours',
         NOW() + INTERVAL '45 hours', 'green-line-paribahan',
-        encode(sha256('green-line-paribahan|GLP-2612-8841|B-4'::BYTEA), 'hex'),
+        encode(sha256('green-line-paribahan:GLP26128841'::BYTEA), 'hex'),
         v_bus_id
     ) RETURNING id INTO v_su_id;
 
@@ -659,7 +659,7 @@ BEGIN
     ) VALUES (
         v_lst_bus_ctg, 'Coach HNF-304 · Seat A-2', 'available', NOW() + INTERVAL '27 hours',
         NOW() + INTERVAL '28 hours', 'hanif-enterprise',
-        encode(sha256('hanif-enterprise|HNF-2612-4429|A-2'::BYTEA), 'hex'),
+        encode(sha256('hanif-enterprise:HNF26124429'::BYTEA), 'hex'),
         v_bus_id
     ) RETURNING id INTO v_su_id;
 
@@ -707,7 +707,7 @@ BEGIN
     ) VALUES (
         v_lst_bus_syl, 'Coach DSH-118 · Seat C-3', 'available', NOW() + INTERVAL '33 hours',
         NOW() + INTERVAL '34 hours', 'desh-travels',
-        encode(sha256('desh-travels|DSH-2612-9102|C-3'::BYTEA), 'hex'),
+        encode(sha256('desh-travels:DSH26129102'::BYTEA), 'hex'),
         v_bus_id
     ) RETURNING id INTO v_su_id;
 
@@ -760,7 +760,7 @@ BEGIN
     ) VALUES (
         v_lst_pending_ev, 'Balcony Seat B-14', 'unavailable', NOW() + INTERVAL '90 hours',
         'banani-cultural-society',
-        encode(sha256('banani-cultural-society|CFN-2026-B14'::BYTEA), 'hex'),
+        encode(sha256('banani-cultural-society:CFN2026B14'::BYTEA), 'hex'),
         v_reseller_id
     ) RETURNING id INTO v_su_id;
 
@@ -795,7 +795,7 @@ BEGIN
     ) VALUES (
         v_lst_pending_bus, 'Coach SHY-509 · Seat D-2', 'unavailable', NOW() + INTERVAL '54 hours',
         'shyamoli-nr-travels',
-        encode(sha256('shyamoli-nr-travels|SHY-2612-5091|D-2'::BYTEA), 'hex'),
+        encode(sha256('shyamoli-nr-travels:SHY26125091'::BYTEA), 'hex'),
         v_reseller_id
     ) RETURNING id INTO v_su_id;
 
@@ -831,7 +831,7 @@ BEGIN
     ) VALUES (
         v_lst_prohibited_ev, 'VIP Guest Pass #PROHIB-01', 'unavailable', NOW() + INTERVAL '130 hours',
         'dhaka-club-invitational',
-        encode(sha256('dhaka-club-invitational|VIP-PROHIB-01'::BYTEA), 'hex'),
+        encode(sha256('dhaka-club-invitational:VIPPROHIB01'::BYTEA), 'hex'),
         v_reseller_id
     ) RETURNING id INTO v_su_id;
 
@@ -867,7 +867,7 @@ BEGIN
     ) VALUES (
         v_lst_rejected_ev, 'Corp Pass #REJ-99', 'unavailable', NOW() + INTERVAL '80 hours',
         'dhaka-club-invitational',
-        encode(sha256('dhaka-club-invitational|CORP-REJ-99'::BYTEA), 'hex'),
+        encode(sha256('dhaka-club-invitational:CORPREJ99'::BYTEA), 'hex'),
         v_reseller_id
     ) RETURNING id INTO v_su_id;
 
@@ -1109,7 +1109,7 @@ BEGIN
     ) VALUES (
         v_lst_ev_comedy, 'Zone A · Seat A-11', 'sold', NOW() + INTERVAL '44 hours',
         NOW() + INTERVAL '46 hours', 'dhaka-live-events',
-        encode(sha256('dhaka-live-events|COMEDY-2026-ZA-11'::BYTEA), 'hex'),
+        encode(sha256('dhaka-live-events:COMEDY2026ZA11'::BYTEA), 'hex'),
         v_buyer1_id, v_ord_ev1
     ) RETURNING id INTO v_su_comedy_sold;
 
@@ -1187,7 +1187,7 @@ BEGIN
     ) VALUES (
         v_lst_bus_wallet, 'Coach GL-202 · Seat B-1', 'sold', NOW() + INTERVAL '32 hours',
         NOW() + INTERVAL '34 hours', 'green-line-paribahan',
-        encode(sha256('green-line-paribahan|GLP-2612-2021|B-1'::BYTEA), 'hex'),
+        encode(sha256('green-line-paribahan:GLP26122021'::BYTEA), 'hex'),
         v_buyer1_id, v_ord_bus1
     ) RETURNING id INTO v_su_bus_wallet_sold;
 

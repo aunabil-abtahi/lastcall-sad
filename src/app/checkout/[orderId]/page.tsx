@@ -19,9 +19,10 @@ import {
   XCircle,
 } from "lucide-react";
 import type { Order, PaymentAttempt, RefundReview, SimulatorScenario } from "@/lib/types";
-import { calcTimeRemaining, formatBDT, formatBDTExact, formatDhakaTime } from "@/lib/format";
+import { calcTimeRemaining, formatBDT, formatBDTExact, formatDhakaTime, stripRequirementCodes } from "@/lib/format";
 import { ApiError, useAuth } from "@/components/AuthProvider";
 import { StatusBadge } from "@/components/StatusBadge";
+import { useConfirm } from "@/components/useConfirm";
 import { DetailSkeleton, ErrorBanner, SuccessToast } from "@/components/StateViews";
 
 interface SimulateResponse {
@@ -35,9 +36,6 @@ interface SimulateResponse {
 
 interface SslInitResponse {
   gatewayUrl?: string | null;
-  attempt?: PaymentAttempt;
-  sandboxConfigured: boolean;
-  fallbackHint?: string;
 }
 
 const SIMULATOR_SCENARIOS: {
@@ -49,36 +47,36 @@ const SIMULATOR_SCENARIOS: {
 }[] = [
   {
     id: "timely_success",
-    title: "Timely Success",
-    subtitle: "Applies verified payment once → Payment Verified (Confirmed)",
+    title: "Payment succeeds",
+    subtitle: "The order is confirmed and the units are sold",
     accent: "border-[#0B7A57]/40 hover:bg-[#E9F7F1]/70 text-[#0B7A57]",
     Icon: CheckCircle2,
   },
   {
     id: "verified_decline",
-    title: "Verified Decline (D2)",
-    subtitle: "Terminal: closes order as Declined & releases units; new hold needed",
-    accent: "border-[#E6484D]/45 hover:bg-[#FDECEC]/70 text-[#B9282E]",
+    title: "Payment declined",
+    subtitle: "The order closes and the units go back on sale",
+    accent: "border-[#DC2626]/45 hover:bg-[#FDECEC]/70 text-[#B91C1C]",
     Icon: XCircle,
   },
   {
     id: "hold_expiry",
-    title: "Hold Expiry",
-    subtitle: "Simulates 10:00 timeout with unknown provider outcome → Expired",
+    title: "Time runs out",
+    subtitle: "The reservation expires and the units go back on sale",
     accent: "border-[#C97A10]/45 hover:bg-[#FEF6E6]/70 text-[#8A5106]",
     Icon: Clock,
   },
   {
     id: "webhook_replay",
-    title: "Idempotent Webhook Replay",
-    subtitle: "Re-sends identical callback key → returns prior disposition, zero double charge",
+    title: "Same payment sent twice",
+    subtitle: "The second message is ignored, so nobody is charged twice",
     accent: "border-[#162040]/35 hover:bg-[#F2EFE9] text-[#162040]",
     Icon: RefreshCw,
   },
   {
     id: "late_success_refund_review",
-    title: "Late Success → Refund Review (D3)",
-    subtitle: "Logs late/excess verified funds to Refund Review without reclaiming stock",
+    title: "Payment arrives too late",
+    subtitle: "The money goes to refund review and the units are not taken back",
     accent: "border-[#C97A10]/55 hover:bg-[#FEF6E6]/85 text-[#8A5106]",
     Icon: AlertTriangle,
   },
@@ -88,7 +86,7 @@ function CheckoutDualModeContent() {
   const params = useParams<{ orderId: string }>();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { user, authenticated, loading: authLoading, apiFetch } = useAuth();
+  const { authenticated, loading: authLoading, apiFetch } = useAuth();
 
   const [order, setOrder] = useState<Order | null>(null);
   const [serverNow, setServerNow] = useState<string | null>(null);
@@ -105,19 +103,25 @@ function CheckoutDualModeContent() {
   const [simLoading, setSimLoading] = useState<SimulatorScenario | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
   const lastIdempotencyKeyRef = useRef<string | null>(null);
+  const { confirm, confirmDialog } = useConfirm();
 
-  const showSimulator =
-    process.env.NEXT_PUBLIC_ENABLE_SIMULATOR === "true" || user?.role === "admin";
+  // The server decides, so the panel never shows when the simulator endpoint would refuse
+  const [showSimulator, setShowSimulator] = useState(false);
 
-  const paymentCallbackStatus = searchParams.get("payment");
+  const returnedFromGateway = searchParams.get("payment");
+  const returnNoticeShownRef = useRef(false);
+  const expiryCheckedRef = useRef(false);
 
   const loadOrder = useCallback(async () => {
     setError(null);
     try {
-      const data = await apiFetch<{ order: Order; serverNow: string }>(
-        `/api/orders/${params.orderId}`
-      );
+      const data = await apiFetch<{
+        order: Order;
+        serverNow: string;
+        simulatorEnabled?: boolean;
+      }>(`/api/orders/${params.orderId}`);
       setOrder(data.order);
+      setShowSimulator(Boolean(data.simulatorEnabled));
       setServerNow(data.serverNow);
       const parsedServer = Date.parse(data.serverNow);
       if (!Number.isNaN(parsedServer)) {
@@ -129,7 +133,7 @@ function CheckoutDualModeContent() {
         lastIdempotencyKeyRef.current = latestAttempt.idempotency_key;
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not load checkout session.");
+      setError(err instanceof ApiError ? err.message : "Could not load this order.");
     } finally {
       setLoading(false);
     }
@@ -145,29 +149,30 @@ function CheckoutDualModeContent() {
     void loadOrder();
   }, [authLoading, authenticated, loadOrder, params.orderId, router]);
 
+  // The ?payment= value only says the buyer came back from the gateway. Anyone can type it, so
+  // the message always follows the order itself.
   useEffect(() => {
-    if (paymentCallbackStatus === "confirmed" || paymentCallbackStatus === "success") {
+    if (!returnedFromGateway || !order || returnNoticeShownRef.current) return;
+    returnNoticeShownRef.current = true;
+    if (order.order_status === "confirmed" || order.order_status === "fulfilled") {
       setActionNotice({
-        title: "SSLCOMMERZ Sandbox payment verified",
-        message: "Server-to-server validation succeeded and your order is now Payment Verified.",
+        title: "Payment received",
+        message: "Your order is confirmed. Open it to see your handover code.",
       });
-    } else if (paymentCallbackStatus === "declined" || paymentCallbackStatus === "failed") {
-      setActionError(
-        "SSLCOMMERZ Sandbox reported a declined or cancelled transaction (D2). Eligible units were released."
-      );
-    } else if (paymentCallbackStatus === "refund_review") {
+    } else if (order.refund_reviews && order.refund_reviews.length > 0) {
       setActionNotice({
-        title: "Late payment routed to Refund Review (D3)",
+        title: "Your payment arrived too late",
         message:
-          "Verified funds arrived after hold expiry and have been recorded in Refund Review without altering stock.",
+          "The reservation had already closed, so an administrator will review your payment for a refund.",
       });
-    } else if (paymentCallbackStatus === "replayed") {
-      setActionNotice({
-        title: "Duplicate gateway callback handled idempotently",
-        message: "Your order state was already recorded — no duplicate charge or mutation applied.",
-      });
+    } else if (order.order_status === "held") {
+      setActionError(
+        "We have not received a confirmed payment for this order yet. If you just paid, refresh in a moment."
+      );
+    } else {
+      setActionError("The payment did not go through and the reservation has closed.");
     }
-  }, [paymentCallbackStatus]);
+  }, [returnedFromGateway, order]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -180,6 +185,13 @@ function CheckoutDualModeContent() {
     () => calcTimeRemaining(order?.hold_expires_at, nowMs),
     [order?.hold_expires_at, nowMs]
   );
+
+  // At zero, ask the server once for the real status instead of leaving a dead payment page
+  useEffect(() => {
+    if (order?.order_status !== "held" || !holdRemaining.expired || expiryCheckedRef.current) return;
+    expiryCheckedRef.current = true;
+    void loadOrder();
+  }, [order?.order_status, holdRemaining.expired, loadOrder]);
 
   const progressPct = useMemo(() => {
     if (!order) return 0;
@@ -204,21 +216,21 @@ function CheckoutDualModeContent() {
           idempotency_key: idempotencyKey,
         },
       });
-      if (res.sandboxConfigured && res.gatewayUrl) {
+      if (res.gatewayUrl) {
         window.location.href = res.gatewayUrl;
         return;
       }
-      setActionNotice({
-        title: "SSLCOMMERZ Sandbox credentials not configured on this server",
-        message:
-          res.fallbackHint ||
-          "Use the Test Payment Sandbox below to exercise all 5 payment outcomes against the server reconciliation pipeline.",
-      });
+      setActionError("The payment page could not be opened. Please try again.");
       await loadOrder();
     } catch (err) {
-      setActionError(
-        err instanceof ApiError ? err.message : "Could not initialize SSLCOMMERZ Sandbox session."
-      );
+      if (err instanceof ApiError && err.code === "GATEWAY_NOT_CONFIGURED" && showSimulator) {
+        setSimDrawerOpen(true);
+        setActionError(`${err.message} You can use the test payments below instead.`);
+      } else {
+        setActionError(
+          err instanceof ApiError ? err.message : "The payment page could not be opened."
+        );
+      }
       await loadOrder();
     } finally {
       setSslLoading(false);
@@ -251,35 +263,34 @@ function CheckoutDualModeContent() {
 
       if (res.replayed) {
         setActionNotice({
-          title: "Idempotent Webhook Replay Confirmed",
-          message: `Duplicate callback for key ${res.attempt.idempotency_key} returned prior disposition (${res.disposition}) with zero double charge.`,
+          title: "Duplicate payment ignored",
+          message: "The same payment was sent twice. Nothing was charged again and the order did not change.",
         });
       } else if (res.refundReview) {
         setActionNotice({
-          title: `Refund Review #${res.refundReview.id} Opened`,
+          title: `Refund review #${res.refundReview.id} opened`,
           message:
-            "Verified late/excess funds were logged for Admin Refund Review without changing order state or restocking units.",
+            "The payment arrived after the order closed. An administrator will review it for a refund.",
         });
       } else if (scenario === "timely_success") {
         setActionNotice({
-          title: "Payment Verified — Order Confirmed!",
-          message:
-            "Units are now permanently marked Sold. Open your Order Details or Digital Ticket Wallet to complete pickup/handover.",
+          title: "Payment received, order confirmed",
+          message: "Open your order to see the code you show at pickup or handover.",
         });
       } else if (scenario === "verified_decline") {
         setActionError(
-          "Verified Decline: This order is now terminally Declined and eligible units were released. Acquire a fresh reservation to retry."
+          "The payment was declined and the reservation has closed. Reserve again to retry."
         );
       } else if (scenario === "hold_expiry") {
         setActionError(
-          "Hold Expired: Unpaid hold closed and eligible units released back to the marketplace."
+          "The reservation expired before payment. Reserve again if the offer is still live."
         );
       }
 
       await loadOrder();
     } catch (err) {
       setActionError(
-        err instanceof ApiError ? err.message : "Failed to run payment simulation scenario."
+        err instanceof ApiError ? err.message : "The test payment could not be run."
       );
       await loadOrder();
     } finally {
@@ -289,13 +300,20 @@ function CheckoutDualModeContent() {
 
   const handleCancelHold = async () => {
     if (!order) return;
+    const accepted = await confirm({
+      title: "Cancel this reservation?",
+      message: "The offer goes back on sale and someone else may take it.",
+      confirmLabel: "Cancel reservation",
+      danger: true,
+    });
+    if (!accepted) return;
     setActionError(null);
     setCancelLoading(true);
     try {
       await apiFetch(`/api/orders/${order.id}/cancel`, { method: "POST" });
       setActionNotice({
-        title: "Hold released",
-        message: "Your exclusive reservation was cancelled and units returned to Available stock.",
+        title: "Reservation cancelled",
+        message: "You have not been charged.",
       });
       await loadOrder();
     } catch (err) {
@@ -317,7 +335,7 @@ function CheckoutDualModeContent() {
     return (
       <div className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 lg:px-8 space-y-4">
         <ErrorBanner
-          title="Checkout session unavailable"
+          title="Checkout unavailable"
           message={error ?? "Order not found."}
           onRetry={() => {
             setLoading(true);
@@ -331,7 +349,10 @@ function CheckoutDualModeContent() {
     );
   }
 
-  const isHeld = order.order_status === "held";
+  // A hold whose time is up is over, even if the server has not recorded it yet
+  const isHeld = order.order_status === "held" && !holdRemaining.expired;
+  const statusKey =
+    order.order_status === "held" && holdRemaining.expired ? "expired" : order.order_status;
   const isConfirmedOrFulfilled =
     order.order_status === "confirmed" || order.order_status === "fulfilled";
   const savingsMinor = Math.max(
@@ -341,13 +362,14 @@ function CheckoutDualModeContent() {
 
   return (
     <div className="pb-10">
+      {confirmDialog}
       {/* Top Deep Harbor Navy Hold Banner + Coral Progress Bar */}
       <div className="bg-[#162040] text-white">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2.5 font-mono text-xs tracking-wide uppercase">
             <Lock className="h-4 w-4 text-[#F5B942]" aria-hidden="true" />
             <span>
-              {isHeld ? "EXCLUSIVE UNIT HOLD ACTIVE" : `ORDER STATUS: ${order.order_status.toUpperCase()}`}
+              {isHeld ? "RESERVED FOR YOU" : `ORDER ${statusKey.toUpperCase()}`}
               {" · "}ORDER #LC-{String(order.id).padStart(4, "0")}
             </span>
           </div>
@@ -356,8 +378,8 @@ function CheckoutDualModeContent() {
             <span
               aria-hidden="true"
               className={`h-2 w-2 rounded-full ${
-                isHeld && !holdRemaining.expired
-                  ? "bg-[#E6484D] animate-pulse"
+                isHeld
+                  ? "bg-[#DC2626] animate-pulse"
                   : isConfirmedOrFulfilled
                     ? "bg-[#34D399]"
                     : "bg-[#9CA3AF]"
@@ -365,17 +387,15 @@ function CheckoutDualModeContent() {
             />
             <span>
               {isHeld
-                ? holdRemaining.expired
-                  ? "00:00 HOLD EXPIRED"
-                  : `${holdRemaining.compact} REMAINING`
+                ? `${holdRemaining.compact} LEFT TO PAY`
                 : isConfirmedOrFulfilled
-                  ? "PAYMENT VERIFIED"
-                  : order.order_status.toUpperCase()}
+                  ? "PAID"
+                  : statusKey.toUpperCase()}
             </span>
           </div>
 
           <span className="font-mono text-xs text-white/75 tabular-nums">
-            Hold cap: {formatDhakaTime(order.hold_expires_at)}
+            Pay before {formatDhakaTime(order.hold_expires_at)}
           </span>
         </div>
 
@@ -383,7 +403,7 @@ function CheckoutDualModeContent() {
         <div className="h-1 w-full bg-[#1E2954]">
           <div
             className={`h-full transition-all duration-1000 ${
-              isConfirmedOrFulfilled ? "bg-[#0B7A57]" : "bg-[#E6484D]"
+              isConfirmedOrFulfilled ? "bg-[#0B7A57]" : "bg-[#DC2626]"
             }`}
             style={{ width: isConfirmedOrFulfilled ? "100%" : isHeld ? `${progressPct}%` : "0%" }}
           />
@@ -395,23 +415,27 @@ function CheckoutDualModeContent() {
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="font-mono text-xs font-semibold tracking-wider text-[#667085] uppercase">
-              Dual-Mode Reservation Checkout
+              Checkout
             </p>
             <h1 className="mt-1 font-display text-2xl font-bold text-[#162040] sm:text-3xl">
               {isHeld
-                ? "Complete Your Verified Hold"
+                ? "Complete Your Payment"
                 : isConfirmedOrFulfilled
-                  ? "Payment Verified — Ready for Handover"
-                  : "Checkout Session Closed"}
+                  ? "Paid and Ready for Handover"
+                  : statusKey === "expired"
+                    ? "Your Reservation Expired"
+                    : "This Order Is Closed"}
             </h1>
           </div>
 
           <div className="flex items-center gap-2">
-            <StatusBadge status={order.order_status} size="md" />
-            <span className="hidden items-center gap-1 text-xs font-medium text-[#0B7A57] sm:inline-flex">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              Server-side row lock · Idempotency guarded
-            </span>
+            <StatusBadge status={statusKey} size="md" />
+            {isHeld && (
+              <span className="hidden items-center gap-1 text-xs font-medium text-[#0B7A57] sm:inline-flex">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                Nobody else can buy these while the timer runs
+              </span>
+            )}
           </div>
         </div>
 
@@ -434,27 +458,31 @@ function CheckoutDualModeContent() {
                 <div className="flex items-center gap-2">
                   <CreditCard className="h-5 w-5 text-[#162040]" aria-hidden="true" />
                   <h2 className="font-display text-lg font-bold text-[#162040]">
-                    SSLCOMMERZ Sandbox V4
+                    Pay with SSLCOMMERZ
                   </h2>
                 </div>
                 <span className="rounded-md bg-[#162040] px-2.5 py-1 font-mono text-[11px] font-bold tracking-wider text-white uppercase">
-                  PRIMARY GATEWAY · SANDBOX
+                  SANDBOX
                 </span>
               </div>
               <p className="mt-1.5 text-sm text-[#4B5563]">
-                Pay securely on SSLCOMMERZ&apos;s hosted gateway (bKash, Nagad, Rocket, Visa/Mastercard) with server-to-server IPN validation.
+                Pay on SSLCOMMERZ&apos;s own page with bKash, Nagad, Rocket, Visa or Mastercard. This is a test gateway, so no real money is taken.
               </p>
 
               <button
                 type="button"
-                disabled={!isHeld || sslLoading || holdRemaining.expired}
+                disabled={!isHeld || sslLoading}
                 onClick={handleSslCommerz}
                 className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#162040] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E2954] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#667085] cursor-pointer"
               >
                 <span>
                   {sslLoading
-                    ? "Connecting to SSLCOMMERZ Sandbox..."
-                    : `Pay ${formatBDT(order.quoted_amount_minor)} via SSLCOMMERZ Sandbox`}
+                    ? "Opening payment page..."
+                    : isHeld
+                      ? `Pay ${formatBDT(order.quoted_amount_minor)}`
+                      : isConfirmedOrFulfilled
+                        ? "Already Paid"
+                        : "Payment Closed"}
                 </span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -472,10 +500,10 @@ function CheckoutDualModeContent() {
                   <div className="flex flex-wrap items-center gap-2.5">
                     <FlaskConical className="h-5 w-5 text-[#C97A10]" aria-hidden="true" />
                     <span className="font-display text-base font-bold text-[#162040]">
-                      Test Payment Sandbox &amp; Activity Log
+                      Test Payments &amp; Activity Log
                     </span>
                     <span className="rounded-md border border-[#C97A10]/40 bg-[#FEF6E6] px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-[#8A5106] uppercase">
-                      SANDBOX MODE
+                      DEMO
                     </span>
                   </div>
                   <ChevronDown
@@ -490,8 +518,8 @@ function CheckoutDualModeContent() {
                   <div className="space-y-6 border-t border-[#E5E0D6] p-5 sm:p-6">
                     <div>
                       <p className="text-sm text-[#4B5563]">
-                        Exercise all 5 repeatable payment &amp; reconciliation outcomes directly through
-                        the server state machine.
+                        Try each payment outcome without leaving the site. The server handles these
+                        the same way as real gateway messages.
                       </p>
 
                       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -536,7 +564,7 @@ function CheckoutDualModeContent() {
                           </h3>
                         </div>
                         <span className="font-mono text-[11px] font-semibold text-[#0B7A57] tabular-nums">
-                          SERVER SYNC ·{" "}
+                          UPDATED{" "}
                           {serverNow
                             ? formatDhakaTime(serverNow, { includeDate: false, includeSeconds: true })
                             : "+06:00"}
@@ -568,7 +596,7 @@ function CheckoutDualModeContent() {
                                 <span className="text-[#4B5563]">({ev.event_type})</span>
                               </div>
                               <span className="w-fit rounded bg-[#F2EFE9] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#162040] uppercase">
-                                ACTOR: {ev.actor_type}
+                                {ev.actor_type}
                               </span>
                             </div>
                           ))
@@ -579,7 +607,7 @@ function CheckoutDualModeContent() {
                       {order.refund_reviews && order.refund_reviews.length > 0 && (
                         <div className="mt-5 rounded-xl border border-[#C97A10]/45 bg-[#FEF6E6] p-4 space-y-2">
                           <p className="text-xs font-bold text-[#8A5106] uppercase">
-                            Logged Refund Reviews (D3 Reconciliation)
+                            Refund Reviews
                           </p>
                           {order.refund_reviews.map((rr) => (
                             <div
@@ -588,7 +616,7 @@ function CheckoutDualModeContent() {
                             >
                               <span>
                                 <strong className="font-mono">RR-{rr.id}</strong> ·{" "}
-                                {formatBDTExact(rr.amount_minor)} — {rr.reason}
+                                {formatBDTExact(rr.amount_minor)} — {stripRequirementCodes(rr.reason)}
                               </span>
                               <StatusBadge status={rr.review_status} />
                             </div>
@@ -607,7 +635,7 @@ function CheckoutDualModeContent() {
             <div className="sticky top-20 rounded-2xl border border-[#E5E0D6] bg-white p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[11px] font-semibold tracking-wider text-[#667085] uppercase">
-                  Frozen Order Receipt
+                  Order Summary
                 </span>
                 <span className="font-mono text-xs font-bold text-[#162040] tabular-nums">
                   #LC-{String(order.id).padStart(4, "0")}
@@ -619,7 +647,7 @@ function CheckoutDualModeContent() {
                   {order.listing_title ?? `Listing #${order.listing_id}`}
                 </p>
                 <p className="mt-1 text-xs text-[#4B5563]">
-                  Seller: {order.seller_display_name ?? "Verified Seller"}
+                  Seller: {order.seller_display_name ?? "—"}
                 </p>
                 <p className="mt-1 font-mono text-xs text-[#667085] tabular-nums">
                   Qty: {order.quantity} {order.quantity === 1 ? "unit" : "units"} · Deadline:{" "}
@@ -629,7 +657,7 @@ function CheckoutDualModeContent() {
 
               <div className="flex items-center gap-2 rounded-lg border border-[#0B7A57]/25 bg-[#E9F7F1] px-3 py-2 text-xs font-semibold text-[#0B7A57]">
                 <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Price Locked at Reservation</span>
+                <span>This price will not change</span>
               </div>
 
               <div className="space-y-2 border-t border-[#E5E0D6] pt-3 text-sm">
@@ -655,17 +683,17 @@ function CheckoutDualModeContent() {
                 </div>
                 <div className="flex items-baseline justify-between border-t border-[#E5E0D6] pt-3">
                   <span className="font-display text-base font-bold text-[#162040]">
-                    Frozen Total Due
+                    {isConfirmedOrFulfilled ? "Total Paid" : "Total"}
                   </span>
                   <span className="font-mono text-xl font-bold text-[#162040] tabular-nums">
-                    {formatBDTExact(order.quoted_amount_minor)} BDT
+                    {formatBDTExact(order.quoted_amount_minor)}
                   </span>
                 </div>
               </div>
 
               <p className="rounded-lg bg-[#FAF8F5] p-3 text-xs leading-relaxed text-[#667085]">
-                A verified decline terminates this hold immediately (D2). Late verified funds route
-                to Refund Review without reclaiming stock (D3).
+                If the payment is declined, the reservation closes and you can reserve again. If a
+                payment arrives after the timer ends, an administrator reviews it for a refund.
               </p>
 
               {isHeld ? (
@@ -673,10 +701,10 @@ function CheckoutDualModeContent() {
                   type="button"
                   disabled={cancelLoading}
                   onClick={handleCancelHold}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E5E0D6] bg-white px-4 py-2.5 text-xs font-semibold text-[#4B5563] transition-colors hover:border-[#E6484D] hover:bg-[#FDECEC] hover:text-[#B9282E] cursor-pointer"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E5E0D6] bg-white px-4 py-2.5 text-xs font-semibold text-[#4B5563] transition-colors hover:border-[#DC2626] hover:bg-[#FDECEC] hover:text-[#B91C1C] cursor-pointer"
                 >
                   <XCircle className="h-4 w-4" aria-hidden="true" />
-                  <span>{cancelLoading ? "Releasing Hold..." : "Cancel Hold & Release Units"}</span>
+                  <span>{cancelLoading ? "Cancelling..." : "Cancel Reservation"}</span>
                 </button>
               ) : isConfirmedOrFulfilled ? (
                 <div className="space-y-2">
@@ -684,7 +712,7 @@ function CheckoutDualModeContent() {
                     href={`/orders/${order.id}`}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B7A57] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#096446]"
                   >
-                    <span>View Order &amp; Pickup Code</span>
+                    <span>View Order &amp; Code</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                   {(order.listing_category === "bus_ticket" ||
@@ -703,7 +731,7 @@ function CheckoutDualModeContent() {
                   href={`/listings/${order.listing_id}`}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#162040] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1E2954]"
                 >
-                  <span>Acquire New Reservation</span>
+                  <span>View Offer to Reserve Again</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               )}

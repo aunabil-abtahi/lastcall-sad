@@ -8,6 +8,7 @@ import {
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
+import { rejectCrossSiteRequest } from "@/lib/csrf";
 import { query } from "@/lib/db";
 import { getClientIp, handleApiError } from "@/lib/http";
 import type { SellerProfile, User } from "@/lib/types";
@@ -35,6 +36,9 @@ const DUMMY_BCRYPT_HASH =
 
 export async function POST(req: NextRequest) {
   try {
+    const crossSite = rejectCrossSiteRequest(req);
+    if (crossSite) return crossSite;
+
     const body = await req.json();
     const parsed = loginSchema.parse(body);
     const ip = getClientIp(req);

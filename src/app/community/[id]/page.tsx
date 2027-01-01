@@ -19,6 +19,8 @@ import {
 import type { CommunityComment, CommunityPost, CommunityTopic } from "@/lib/types";
 import { formatDhakaDateTime, formatRelativeTime } from "@/lib/format";
 import { ApiError, useAuth } from "@/components/AuthProvider";
+import { useConfirm } from "@/components/useConfirm";
+import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
 import { ReportModal } from "@/components/ReportModal";
 import { topicBadgeStyle } from "@/components/community-utils";
 import {
@@ -59,6 +61,8 @@ export default function CommunityThreadDetailPage() {
   const [commenting, setCommenting] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const { confirm, confirmDialog } = useConfirm();
 
   useEffect(() => {
     return () => {
@@ -95,8 +99,8 @@ export default function CommunityThreadDetailPage() {
       e.target.value = "";
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setCommentError("Image must be 5 MB or smaller.");
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setCommentError("Image must be 4 MB or smaller.");
       e.target.value = "";
       return;
     }
@@ -147,8 +151,8 @@ export default function CommunityThreadDetailPage() {
       setPost((prev) =>
         prev ? { ...prev, liked_by_me: res.liked, like_count: res.like_count } : prev
       );
-    } catch {
-      // Ignore
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Could not save your upvote.");
     }
   };
 
@@ -156,7 +160,7 @@ export default function CommunityThreadDetailPage() {
     e.preventDefault();
     if (!post) return;
     setSavingEdit(true);
-    setError(null);
+    setActionError(null);
     try {
       await apiFetch(`/api/community/${post.id}`, {
         method: "PATCH",
@@ -167,10 +171,10 @@ export default function CommunityThreadDetailPage() {
         },
       });
       setEditing(false);
-      setNotice("Post updated and previous version archived in Edit History.");
+      setNotice("Post updated. The earlier version is in the edit history.");
       await loadPost();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to save edits.");
+      setActionError(err instanceof ApiError ? err.message : "Failed to save edits.");
     } finally {
       setSavingEdit(false);
     }
@@ -178,11 +182,19 @@ export default function CommunityThreadDetailPage() {
 
   const handleDeletePost = async () => {
     if (!post) return;
+    const accepted = await confirm({
+      title: "Delete this post?",
+      message: "The post and its comments will disappear. This cannot be undone.",
+      confirmLabel: "Delete post",
+      danger: true,
+    });
+    if (!accepted) return;
+    setActionError(null);
     try {
       await apiFetch(`/api/community/${post.id}`, { method: "DELETE" });
       router.push("/community");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not delete post.");
+      setActionError(err instanceof ApiError ? err.message : "Could not delete post.");
     }
   };
 
@@ -251,7 +263,7 @@ export default function CommunityThreadDetailPage() {
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4B5563] hover:text-[#162040]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Back to Community Hub</span>
+          <span>Back to Community</span>
         </Link>
         <ErrorBanner message={error ?? "Discussion not found."} onRetry={() => void loadPost()} />
       </div>
@@ -269,10 +281,12 @@ export default function CommunityThreadDetailPage() {
         className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4B5563] hover:text-[#162040]"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        <span>Back to Community Hub</span>
+        <span>Back to Community</span>
       </Link>
 
+      {confirmDialog}
       {notice && <SuccessToast title={notice} onDismiss={() => setNotice(null)} />}
+      {actionError && <ErrorBanner message={actionError} />}
 
       {/* Main Post Card */}
       <article className="rounded-2xl border border-[#E5E0D6] bg-white p-6 space-y-4">
@@ -285,7 +299,7 @@ export default function CommunityThreadDetailPage() {
             {post.author_role === "seller" && (
               <span className="inline-flex items-center gap-1 rounded bg-[#E9F7F1] px-1.5 py-0.5 text-[10px] font-semibold text-[#0B7A57]">
                 <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                Verified Seller
+                Seller
               </span>
             )}
             <span className="text-[#667085]">· {formatDhakaDateTime(post.created_at)}</span>
@@ -317,7 +331,7 @@ export default function CommunityThreadDetailPage() {
                 <button
                   type="button"
                   onClick={handleDeletePost}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E6484D]/35 bg-[#FDECEC] px-2.5 py-1 text-xs font-semibold text-[#B9282E] hover:bg-[#FAD6D6] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#DC2626]/35 bg-[#FDECEC] px-2.5 py-1 text-xs font-semibold text-[#B91C1C] hover:bg-[#FAD6D6] cursor-pointer"
                 >
                   <Trash2 className="h-3 w-3" aria-hidden="true" />
                   <span>Delete</span>
@@ -330,6 +344,7 @@ export default function CommunityThreadDetailPage() {
         {editing ? (
           <form onSubmit={handleSaveEdit} className="space-y-3 border-t border-[#E5E0D6] pt-4">
             <select
+              aria-label="Topic"
               value={editTopic}
               onChange={(e) => setEditTopic(e.target.value as CommunityTopic)}
               className="rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-1.5 text-xs font-semibold text-[#162040]"
@@ -342,12 +357,14 @@ export default function CommunityThreadDetailPage() {
             </select>
             <input
               type="text"
+              aria-label="Title"
               value={editTitle}
               onChange={(e) => setEditTitle(e.target.value)}
               className="w-full rounded-lg border border-[#E5E0D6] px-3 py-2 text-sm font-semibold text-[#162040]"
             />
             <textarea
               rows={5}
+              aria-label="Post text"
               value={editContent}
               onChange={(e) => setEditContent(e.target.value)}
               className="w-full rounded-lg border border-[#E5E0D6] px-3 py-2 text-sm text-[#111827]"
@@ -355,7 +372,13 @@ export default function CommunityThreadDetailPage() {
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setEditing(false)}
+                onClick={() => {
+                  setEditTitle(post.title);
+                  setEditContent(post.content);
+                  setEditTopic(post.topic);
+                  setActionError(null);
+                  setEditing(false);
+                }}
                 className="rounded-lg border border-[#E5E0D6] px-4 py-2 text-xs font-semibold text-[#4B5563] cursor-pointer"
               >
                 Cancel
@@ -435,7 +458,7 @@ export default function CommunityThreadDetailPage() {
           <button
             type="button"
             onClick={() => setReportOpen(true)}
-            className="inline-flex items-center gap-1 text-[#667085] hover:text-[#B9282E] cursor-pointer"
+            className="inline-flex items-center gap-1 text-[#667085] hover:text-[#B91C1C] cursor-pointer"
           >
             <Flag className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Report Post</span>
@@ -452,6 +475,7 @@ export default function CommunityThreadDetailPage() {
         <div className="space-y-2">
           <textarea
             rows={3}
+            aria-label="Your comment"
             value={commentText}
             onChange={(e) => setCommentText(e.target.value)}
             placeholder={
@@ -482,7 +506,7 @@ export default function CommunityThreadDetailPage() {
                 <button
                   type="button"
                   onClick={clearCommentImage}
-                  className="text-xs font-semibold text-[#B9282E] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#B91C1C] hover:underline cursor-pointer"
                 >
                   Remove photo
                 </button>
@@ -522,7 +546,7 @@ export default function CommunityThreadDetailPage() {
                       <span className="font-semibold text-[#162040]">{comment.author_name}</span>
                       {comment.author_role === "seller" && (
                         <span className="rounded bg-[#E9F7F1] px-1.5 py-0.5 text-[10px] font-semibold text-[#0B7A57]">
-                          Verified Seller
+                          Seller
                         </span>
                       )}
                       {comment.author_role === "admin" && (
@@ -599,7 +623,7 @@ export default function CommunityThreadDetailPage() {
                           <button
                             type="button"
                             onClick={clearReplyImage}
-                            className="text-xs font-semibold text-[#B9282E] hover:underline cursor-pointer"
+                            className="text-xs font-semibold text-[#B91C1C] hover:underline cursor-pointer"
                           >
                             Remove photo
                           </button>
@@ -622,7 +646,7 @@ export default function CommunityThreadDetailPage() {
                           <span className="font-semibold text-[#162040]">{reply.author_name}</span>
                           {reply.author_role === "seller" && (
                             <span className="rounded bg-[#E9F7F1] px-1.5 py-0.5 text-[10px] font-semibold text-[#0B7A57]">
-                              Verified Seller
+                              Seller
                             </span>
                           )}
                           <span className="text-[#667085]">

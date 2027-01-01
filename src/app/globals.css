@@ -19,10 +19,10 @@
   --color-coral: #DC2626;
   --color-coral-ink: #B91C1C;
   --color-coral-tint: #FEF2F2;
-  --color-ochre: #D97706;
+  --color-ochre: #C97A10;
   --color-ochre-ink: #92400E;
   --color-ochre-tint: #FFFBEB;
-  --color-emerald: #059669;
+  --color-emerald: #0B7A57;
   --color-emerald-tint: #ECFDF5;
 
   /* Typography Ink Hierarchy */
@@ -47,7 +47,8 @@ body {
   background-color: var(--color-alabaster);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  overflow-x: hidden;
+  /* clip, not hidden: hidden makes a scroll container and breaks every sticky element */
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -68,7 +69,6 @@ h4,
 :focus-visible {
   outline: 2px solid #162040;
   outline-offset: 2px;
-  border-radius: 4px;
 }
 
 /* Authentic physical boarding-pass tear perforation line & side punch notches */

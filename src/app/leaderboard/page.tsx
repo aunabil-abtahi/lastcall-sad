@@ -3,8 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Award, CheckCircle2, Heart, ShieldCheck, Star, UtensilsCrossed } from "lucide-react";
-import type { LeaderboardRow, SellerAnalytics } from "@/lib/types";
-import { formatBDT } from "@/lib/format";
+import type { LeaderboardRow, VendorSummary } from "@/lib/types";
+import { formatBDT, formatSellerRating } from "@/lib/format";
 import { ApiError, useAuth } from "@/components/AuthProvider";
 import {
   EmptyState,
@@ -13,9 +13,10 @@ import {
 } from "@/components/StateViews";
 
 export default function LeaderboardPage() {
-  const { authenticated, apiFetch } = useAuth();
+  const { authenticated, user, apiFetch } = useAuth();
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
-  const [vendors, setVendors] = useState<SellerAnalytics[]>([]);
+  const [vendors, setVendors] = useState<VendorSummary[]>([]);
+  const [followError, setFollowError] = useState<string | null>(null);
   const [followedIds, setFollowedIds] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +26,7 @@ export default function LeaderboardPage() {
     try {
       const data = await apiFetch<{
         leaderboard: LeaderboardRow[];
-        vendors: SellerAnalytics[];
+        vendors: VendorSummary[];
       }>("/api/leaderboard");
       setRows(data.leaderboard ?? []);
       setVendors(data.vendors ?? []);
@@ -50,6 +51,7 @@ export default function LeaderboardPage() {
   const toggleFollow = async (sellerId: number) => {
     if (!authenticated) return;
     const isFollowing = followedIds.has(sellerId);
+    setFollowError(null);
     try {
       if (isFollowing) {
         await apiFetch(`/api/follows/${sellerId}`, { method: "DELETE" });
@@ -62,8 +64,8 @@ export default function LeaderboardPage() {
         await apiFetch("/api/follows", { method: "POST", json: { seller_id: sellerId } });
         setFollowedIds((prev) => new Set(prev).add(sellerId));
       }
-    } catch {
-      // Ignore
+    } catch (err) {
+      setFollowError(err instanceof ApiError ? err.message : "Could not update follow.");
     }
   };
 
@@ -71,14 +73,14 @@ export default function LeaderboardPage() {
     <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8 space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-semibold tracking-wider text-[#059669] uppercase">
-            Zero-Waste Impact · Verified Completed Orders
+          <p className="font-mono text-xs font-semibold tracking-wider text-[#0B7A57] uppercase">
+            From completed orders
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
-            Bangladesh Food Savings Leaderboard
+            Food Savings Leaderboard
           </h1>
           <p className="mt-1 text-sm text-[#4B5563]">
-            Top Bangladesh buyers ranked strictly by verified BDT saved and meals rescued on Fulfilled orders.
+            Buyers ranked by how much they saved on food they collected.
           </p>
         </div>
 
@@ -102,9 +104,9 @@ export default function LeaderboardPage() {
             {rows.length === 0 ? (
               <EmptyState
                 icon={<Award className="h-5 w-5" />}
-                title="Leaderboard awaits its first fulfilled rescues"
-                description="Rankings update automatically from view_food_savings_leaderboard as soon as surplus meal pickups are marked Fulfilled."
-                actionLabel="Explore Food Rescues"
+                title="Nobody is on the leaderboard yet"
+                description="The first completed food pickup will show here."
+                actionLabel="Browse Food"
                 actionHref="/"
               />
             ) : (
@@ -160,7 +162,7 @@ export default function LeaderboardPage() {
                           <th className="px-4 py-3">Rescuer</th>
                           <th className="px-4 py-3 text-right">Fulfilled Orders</th>
                           <th className="px-4 py-3 text-right">Meals Rescued</th>
-                          <th className="px-4 py-3 text-right">Verified BDT Saved</th>
+                          <th className="px-4 py-3 text-right">Saved</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E5E0D6]">
@@ -196,16 +198,18 @@ export default function LeaderboardPage() {
             <section className="space-y-4">
               <div>
                 <h2 className="font-display text-2xl font-bold text-[#162040]">
-                  Verified Vendor Impact
+                  Verified Sellers
                 </h2>
                 <p className="text-sm text-[#4B5563]">
-                  KYC-approved kitchens, event organizers, and intercity bus desks.
+                  Food businesses, event organizers and bus operators whose documents were checked.
                 </p>
               </div>
+              {followError && <ErrorBanner title="Could not update follow" message={followError} />}
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {vendors.map((v) => {
                   const isFollowing = followedIds.has(v.seller_id);
+                  const rating = formatSellerRating(v.average_rating, v.review_count);
                   return (
                     <div
                       key={v.seller_id}
@@ -214,7 +218,7 @@ export default function LeaderboardPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <h3 className="font-display text-base font-bold text-[#162040]">
-                            {v.business_name || v.seller_name}
+                            {v.business_name}
                           </h3>
                           <p className="text-xs text-[#667085] capitalize">
                             {v.seller_type.replace(/_/g, " ")}
@@ -235,10 +239,17 @@ export default function LeaderboardPage() {
                         </div>
                         <div>
                           <p className="font-mono text-sm font-bold text-[#162040] tabular-nums">
-                            {Number(v.average_rating || 5).toFixed(1)}{" "}
-                            <Star className="inline h-3 w-3 fill-[#C97A10] text-[#C97A10]" />
+                            {rating ?? "New"}{" "}
+                            {rating && (
+                              <Star
+                                className="inline h-3 w-3 fill-[#C97A10] text-[#C97A10]"
+                                aria-hidden="true"
+                              />
+                            )}
                           </p>
-                          <p className="text-[10px] text-[#667085]">{v.review_count} Reviews</p>
+                          <p className="text-[10px] text-[#667085]">
+                            {rating ? `${v.review_count} Reviews` : "No ratings yet"}
+                          </p>
                         </div>
                         <div>
                           <p className="font-mono text-sm font-bold text-[#0B7A57] tabular-nums">
@@ -253,7 +264,7 @@ export default function LeaderboardPage() {
                           <CheckCircle2 className="h-3.5 w-3.5 text-[#0B7A57]" aria-hidden="true" />
                           {v.fulfilled_orders} fulfilled
                         </span>
-                        {authenticated && (
+                        {authenticated && user?.id !== v.seller_id && (
                           <button
                             type="button"
                             onClick={() => toggleFollow(v.seller_id)}

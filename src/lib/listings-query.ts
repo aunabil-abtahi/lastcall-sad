@@ -41,16 +41,39 @@ interface ListingBaseRow {
   seller_rating: number;
   seller_review_count: number;
   seller_follower_count: number;
+  seller_verified: boolean;
 }
 
 /**
- * Hydrates public-safe Listing objects by IDs.
+ * Removes what only the seller and admins may see: who holds or bought each unit, internal
+ * review notes, draft details and upcoming price drops (only the active tier is shown).
+ */
+function redactForPublic(listing: Listing): Listing {
+  return {
+    ...listing,
+    discount_rules: listing.active_rule ? [listing.active_rule] : [],
+    draft_details: null,
+    sale_units: listing.sale_units?.map((unit) => ({
+      ...unit,
+      current_owner_id: null,
+      active_hold_order_id: null,
+      sold_order_id: null,
+    })),
+    latest_eligibility: listing.latest_eligibility
+      ? { ...listing.latest_eligibility, reason: undefined, reviewer_name: undefined }
+      : null,
+  };
+}
+
+/**
+ * Hydrates Listing objects by IDs. The seller (`currentUserId`) and callers with `fullAccess`
+ * (admin routes) get every field; everyone else gets the redacted public version.
  * STRICT PRIVACY (NFR-PRIV-01): Never selects ticket_code_private, booking_pnr_private,
  * canonical_ref_hash, or private_evidence rows.
  */
 export async function hydratePublicListings(
   listingIds: number[],
-  options?: { currentUserId?: number | null; includeDraftDetails?: boolean; nowMs?: number }
+  options?: { currentUserId?: number | null; fullAccess?: boolean; nowMs?: number }
 ): Promise<Listing[]> {
   if (listingIds.length === 0) return [];
   const nowMs = options?.nowMs ?? Date.now();
@@ -70,7 +93,9 @@ export async function hydratePublicListings(
       stock.earliest_fulfilment_deadline_at,
       COALESCE(rev.avg_rating, 0.0) AS seller_rating,
       COALESCE(rev.review_count, 0)::INT AS seller_review_count,
-      COALESCE(fol.follower_count, 0)::INT AS seller_follower_count
+      COALESCE(fol.follower_count, 0)::INT AS seller_follower_count,
+      (COALESCE(sp.verification_status, '') = 'approved'
+        AND sp.seller_type <> 'individual_ticket_seller') AS seller_verified
     FROM public.listings l
     JOIN public.users u ON u.id = l.seller_id
     LEFT JOIN public.seller_profiles sp ON sp.user_id = l.seller_id
@@ -177,7 +202,7 @@ export async function hydratePublicListings(
         `,
         [listingIds]
       ),
-      options?.includeDraftDetails
+      options?.fullAccess || options?.currentUserId
         ? query<DraftEntitlementDetails>(
             `
             SELECT listing_id, entitlement_kind, payload_json, compliance_note, created_at, updated_at
@@ -253,11 +278,12 @@ export async function hydratePublicListings(
     const isPublishedActive = row.listing_status === "published" && diffMs > 0;
     const expiringSoon = isPublishedActive && diffMs <= 60 * 60 * 1000 && row.available_units > 0;
 
-    hydratedMap.set(row.id, {
+    const listing: Listing = {
       id: row.id,
       seller_id: row.seller_id,
       seller_display_name: row.seller_display_name,
       seller_type: row.seller_type,
+      seller_verified: Boolean(row.seller_verified),
       seller_rating: Number(row.seller_rating ?? 0),
       seller_review_count: Number(row.seller_review_count ?? 0),
       seller_follower_count: Number(row.seller_follower_count ?? 0),
@@ -292,7 +318,10 @@ export async function hydratePublicListings(
       draft_details: draftByListing.get(row.id) ?? null,
       sale_units: unitsByListing.get(row.id) ?? [],
       latest_eligibility: eligByListing.get(row.id) ?? null,
-    });
+    };
+    const seesEverything =
+      options?.fullAccess === true || options?.currentUserId === row.seller_id;
+    hydratedMap.set(row.id, seesEverything ? listing : redactForPublic(listing));
   }
 
   // Preserve original caller ordering

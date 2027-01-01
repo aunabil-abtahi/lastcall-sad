@@ -1,16 +1,26 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck, UserPlus } from "lucide-react";
 import type { Location } from "@/lib/types";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { ApiError, useAuth } from "@/components/AuthProvider";
 import { BrandMark } from "@/components/BrandMark";
 import { ErrorBanner, InlineFieldError } from "@/components/StateViews";
 
 export default function RegisterPage() {
+  return (
+    <Suspense>
+      <RegisterForm />
+    </Suspense>
+  );
+}
+
+function RegisterForm() {
   const router = useRouter();
+  const nextUrl = safeNextPath(useSearchParams().get("next"));
   const { apiFetch, refresh } = useAuth();
 
   const [locations, setLocations] = useState<Location[]>([]);
@@ -71,7 +81,7 @@ export default function RegisterPage() {
         },
       });
       await refresh();
-      router.push("/");
+      router.push(nextUrl ?? "/");
       router.refresh();
     } catch (err) {
       setSubmitError(
@@ -92,7 +102,7 @@ export default function RegisterPage() {
               Join LastCall Bangladesh
             </h1>
             <p className="text-xs text-[#667085]">
-              Create your verified Buyer account · Free to join
+              Create a buyer account. It is free.
             </p>
           </div>
         </div>
@@ -104,11 +114,12 @@ export default function RegisterPage() {
         <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
           <div>
             <label htmlFor="reg-name" className="block text-sm font-semibold text-[#162040]">
-              Full Name <span className="text-[#E6484D]">*</span>
+              Full Name <span className="text-[#DC2626]">*</span>
             </label>
             <input
               id="reg-name"
               type="text"
+              autoComplete="name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Tanvir Hasan"
@@ -119,7 +130,7 @@ export default function RegisterPage() {
 
           <div>
             <label htmlFor="reg-email" className="block text-sm font-semibold text-[#162040]">
-              Email Address <span className="text-[#E6484D]">*</span>
+              Email Address <span className="text-[#DC2626]">*</span>
             </label>
             <input
               id="reg-email"
@@ -141,6 +152,7 @@ export default function RegisterPage() {
               <input
                 id="reg-phone"
                 type="tel"
+                autoComplete="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="017XXXXXXXX"
@@ -172,7 +184,7 @@ export default function RegisterPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="reg-pass" className="block text-sm font-semibold text-[#162040]">
-                Password <span className="text-[#E6484D]">*</span>
+                Password <span className="text-[#DC2626]">*</span>
               </label>
               <input
                 id="reg-pass"
@@ -188,7 +200,7 @@ export default function RegisterPage() {
 
             <div>
               <label htmlFor="reg-confirm" className="block text-sm font-semibold text-[#162040]">
-                Confirm Password <span className="text-[#E6484D]">*</span>
+                Confirm Password <span className="text-[#DC2626]">*</span>
               </label>
               <input
                 id="reg-confirm"
@@ -213,8 +225,8 @@ export default function RegisterPage() {
               />
               <span>
                 I accept the{" "}
-                <Link href="/terms" className="font-semibold underline text-[#0B7A57]">
-                  LastCall Terms, Transfer Rules &amp; Bangladesh Railway NID Policy
+                <Link href="/terms" target="_blank" className="font-semibold underline text-[#0B7A57]">
+                  LastCall terms and ticket transfer rules
                 </Link>
                 .
               </span>
@@ -225,8 +237,8 @@ export default function RegisterPage() {
           <div className="flex items-start gap-2 text-xs text-[#667085]">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
             <span>
-              Public registration issues a Buyer account. You can self-activate
-              individual ticket resale in Profile or apply for Commercial Seller KYC anytime.
+              You start as a buyer. You can turn on ticket resale in your profile or apply to sell
+              as a business at any time.
             </span>
           </div>
 
@@ -242,7 +254,9 @@ export default function RegisterPage() {
 
         <p className="mt-6 text-center text-xs text-[#4B5563]">
           Already registered?{" "}
-          <Link href="/login" className="font-semibold text-[#162040] underline hover:text-[#0B7A57]">
+          <Link
+            href={nextUrl ? `/login?next=${encodeURIComponent(nextUrl)}` : "/login"}
+            className="font-semibold text-[#162040] underline hover:text-[#0B7A57]">
             Sign In
           </Link>
         </p>

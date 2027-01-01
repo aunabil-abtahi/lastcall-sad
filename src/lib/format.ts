@@ -6,6 +6,17 @@ import type { ActivePriceResult, DiscountRule } from "./types";
 const DHAKA_TZ = "Asia/Dhaka";
 
 /**
+ * Removes trailing requirement references such as "(FR-LIST-06)" or "(SRS D3 / FR-LIST-08)".
+ * They help us trace code to the SRS but mean nothing to the person reading the message.
+ */
+export function stripRequirementCodes(message: string): string {
+  const code = String.raw`(?:SRS\s+)?(?:N?FR-[A-Z0-9-]+(?:\.\.\d+)?|D\d)`;
+  return message
+    .replace(new RegExp(String.raw`\s*\(${code}(?:\s*[/,&]\s*${code})*\)`, "g"), "")
+    .trim();
+}
+
+/**
  * Format BDT minor units (paisa) into crisp Bangladesh Taka display.
  * Drops `.00` for whole Taka (e.g., 165000 -> "৳1,650"), keeps decimals when non-zero (e.g., 165050 -> "৳1,650.50").
  */
@@ -266,6 +277,14 @@ export function computeActiveFoodPrice(
   };
 }
 
+/** "4.6", or null when nobody has rated the seller yet. */
+export function formatSellerRating(
+  rating: number | string | null | undefined,
+  reviewCount: number | null | undefined
+): string | null {
+  return Number(reviewCount ?? 0) > 0 ? Number(rating ?? 0).toFixed(1) : null;
+}
+
 /**
  * Compute discount percentage from original and effective minor prices.
  */
@@ -285,4 +304,30 @@ export function formatRelativeTime(iso: string | Date, nowMs: number = Date.now(
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
   return `${Math.floor(diffSec / 86400)}d ago`;
+}
+
+/** Buyer-facing order reference, the same everywhere: 7 -> "#LC-0007". */
+export function formatOrderRef(orderId: number): string {
+  return `#LC-${String(orderId).padStart(4, "0")}`;
+}
+
+const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
+
+/** Value for a `datetime-local` input showing Bangladesh time, whatever the browser's timezone. */
+export function toDhakaInput(date: Date): string {
+  return new Date(date.getTime() + DHAKA_OFFSET_MS).toISOString().slice(0, 16);
+}
+
+/** Reads a `datetime-local` value as Bangladesh time. Returns null when it is empty or invalid. */
+export function dhakaInputToIso(value: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;
+  const date = new Date(`${value.slice(0, 16)}:00+06:00`);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Handover methods are stored as codes ("issuer_portal_reissue") or as words typed by a person. */
+export function formatHandoverMethod(method: string): string {
+  if (!/^[a-z]+(_[a-z]+)+$/.test(method)) return method;
+  const words = method.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

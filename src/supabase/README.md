@@ -55,7 +55,11 @@ All migration scripts are strictly additive (`CREATE TABLE IF NOT EXISTS`, `CREA
    - `public-media`: `public = true`, 5 MiB limit (`image/jpeg`, `image/png`, `image/webp`, `image/avif`) + `SELECT` policy for `anon, authenticated`.
    - `private-evidence`: `public = false`, 10 MiB limit (`image/jpeg`, `image/png`, `image/webp`, `application/pdf`), server-side signed URLs only (`NFR-PRIV-01`).
 
-4. **[seed.sql](seed.sql)** — Idempotent Demo & Acceptance Seed Data (guarded by `admin@lastcall.test` existence check; uses `RETURNING id` variables with zero hardcoded primary keys).
+   - The app itself accepts files up to 4 MB, because Vercel refuses request bodies over 4.5 MB.
+
+4. **[migrations/0004_community_comment_images.sql](migrations/0004_community_comment_images.sql)** — optional picture on community comments.
+
+5. **[seed.sql](seed.sql)** — Idempotent Demo & Acceptance Seed Data (guarded by `admin@lastcall.test` existence check; uses `RETURNING id` variables with zero hardcoded primary keys).
 
 ---
 

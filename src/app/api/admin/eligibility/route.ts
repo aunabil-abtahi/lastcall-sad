@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
     const [listings, evidenceRes, hashesRes, decisionsRes] = await Promise.all([
       hydratePublicListings(listingIds, {
         currentUserId: authRes.auth.user.id,
-        includeDraftDetails: true,
+        fullAccess: true,
         nowMs: new Date(serverNow).getTime(),
       }),
       query<PrivateEvidenceItem>(

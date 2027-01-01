@@ -3,6 +3,7 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import { handleApiError, parsePositiveIntId } from "@/lib/http";
 import { validateSslcommerzPayment } from "@/lib/sslcommerz";
+import { resolveTestDatabaseUrl } from "./helpers/test-database";
 
 const SRC_ROOT = path.resolve(process.cwd());
 
@@ -150,7 +151,7 @@ describe("Static OWASP Top 10:2025 & SRS v0.2 Security Invariants", () => {
 
     const envExample = fs.readFileSync(path.join(SRC_ROOT, ".env.example"), "utf8");
     expect(envExample).not.toMatch(/eyJ[A-Za-z0-9_-]{20,}/);
-    expect(envExample).not.toMatch(/postgres:\/\/[^<\s]+:[^<\s]+@/);
+    expect(envExample).not.toMatch(/postgres(?:ql)?:\/\/[^<\s]+:[^<\[\s]+@/);
 
     const secretLeaks: string[] = [];
     for (const file of APP_CODE_FILES) {
@@ -158,11 +159,26 @@ describe("Static OWASP Top 10:2025 & SRS v0.2 Security Invariants", () => {
       if (/eyJ[A-Za-z0-9_-]{30,}\.[A-Za-z0-9_-]{10,}/.test(content)) {
         secretLeaks.push(`JWT/service key literal in ${path.relative(SRC_ROOT, file)}`);
       }
-      if (/postgresql:\/\/[^<\s]+:[^<\s@]+@/.test(content)) {
+      if (/postgres(?:ql)?:\/\/[^<\s]+:[^<\s@]+@/.test(content)) {
         secretLeaks.push(`DB connection string literal in ${path.relative(SRC_ROOT, file)}`);
       }
     }
     expect(secretLeaks).toEqual([]);
+  });
+
+  it("never lets the database suites fall back to .env.local or the live project", () => {
+    const testFiles = fs
+      .readdirSync(path.join(SRC_ROOT, "tests"))
+      .filter((name) => name.endsWith(".test.ts") && name !== "security-static.test.ts");
+    for (const name of testFiles) {
+      const content = fs.readFileSync(path.join(SRC_ROOT, "tests", name), "utf8");
+      expect(content, name).not.toContain(".env.local");
+      if (/from "@\/lib\/db"/.test(content)) expect(content, name).toContain("connectTestDatabase(");
+    }
+    expect(resolveTestDatabaseUrl({ DATABASE_URL: "postgresql://somewhere/live" })).toBeNull();
+    expect(() =>
+      resolveTestDatabaseUrl({ TEST_DATABASE_URL: "postgresql://db.mpzoiijcsmocyksurcer.example/x" })
+    ).toThrow(/live/);
   });
 
   it("returns friendly error payloads without leaking stack traces or SQL details on 500 errors (OWASP A10)", async () => {

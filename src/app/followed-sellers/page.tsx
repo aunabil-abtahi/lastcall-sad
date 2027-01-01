@@ -3,9 +3,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Heart, HeartOff, MapPin, ShieldCheck, Star } from "lucide-react";
+import { Heart, HeartOff, MapPin, Star } from "lucide-react";
 import type { FollowedSellerSummary } from "@/lib/types";
-import { formatRelativeTime } from "@/lib/format";
+import { formatRelativeTime, formatSellerRating } from "@/lib/format";
 import { ApiError, useAuth } from "@/components/AuthProvider";
 import {
   EmptyState,
@@ -46,6 +46,7 @@ export default function FollowedSellersPage() {
   }, [authLoading, authenticated, loadFollows, router]);
 
   const handleUnfollow = async (seller: FollowedSellerSummary) => {
+    setError(null);
     try {
       await apiFetch(`/api/follows/${seller.seller_id}`, { method: "DELETE" });
       setFollows((prev) => prev.filter((f) => f.seller_id !== seller.seller_id));
@@ -59,14 +60,14 @@ export default function FollowedSellersPage() {
     <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8 space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-semibold tracking-wider text-[#059669] uppercase">
-            Verified Sellers You Follow
+          <p className="font-mono text-xs font-semibold tracking-wider text-[#0B7A57] uppercase">
+            Following
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
-            Followed Verified Vendors
+            Sellers You Follow
           </h1>
           <p className="mt-1 text-sm text-[#4B5563]">
-            Kitchens, bakeries, event organizers, and intercity desks boosted in your For You feed.
+            Their offers show higher on your For You page.
           </p>
         </div>
 
@@ -74,7 +75,7 @@ export default function FollowedSellersPage() {
           href="/leaderboard"
           className="inline-flex items-center justify-center rounded-xl border border-[#E5E0D6] bg-white px-4 py-2 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9]"
         >
-          Discover Verified Vendors →
+          Find Sellers →
         </Link>
       </div>
 
@@ -87,8 +88,8 @@ export default function FollowedSellersPage() {
       ) : follows.length === 0 ? (
         <EmptyState
           icon={<Heart className="h-5 w-5" />}
-          title="You are not following any vendors yet"
-          description="Follow your favorite Bangladesh bakeries or event organizers from any listing detail page or the Savings Leaderboard."
+          title="You are not following any sellers yet"
+          description="Follow a seller from any listing page or from the leaderboard."
           actionLabel="Browse Live Marketplace"
           actionHref="/"
         />
@@ -109,10 +110,6 @@ export default function FollowedSellersPage() {
                       {seller.seller_type.replace(/_/g, " ")}
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#E9F7F1] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B7A57]">
-                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                    Verified
-                  </span>
                 </div>
 
                 {(seller.area || seller.city) && (
@@ -127,7 +124,9 @@ export default function FollowedSellersPage() {
                 <div className="flex flex-wrap items-center gap-3 pt-1 font-mono text-xs text-[#4B5563] tabular-nums">
                   <span className="inline-flex items-center gap-1 font-semibold text-[#162040]">
                     <Star className="h-3.5 w-3.5 fill-[#C97A10] text-[#C97A10]" aria-hidden="true" />
-                    {Number(seller.average_rating || 5).toFixed(1)} ({seller.review_count})
+                    {formatSellerRating(seller.average_rating, seller.review_count)
+                      ? `${formatSellerRating(seller.average_rating, seller.review_count)} (${seller.review_count})`
+                      : "No ratings yet"}
                   </span>
                   <span className="text-[#0B7A57] font-semibold">
                     {seller.active_listings} live {seller.active_listings === 1 ? "offer" : "offers"}
@@ -142,7 +141,7 @@ export default function FollowedSellersPage() {
                 <button
                   type="button"
                   onClick={() => handleUnfollow(seller)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E0D6] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B5563] hover:border-[#E6484D] hover:bg-[#FDECEC] hover:text-[#B9282E] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E0D6] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B5563] hover:border-[#DC2626] hover:bg-[#FDECEC] hover:text-[#B91C1C] cursor-pointer"
                 >
                   <HeartOff className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Unfollow</span>

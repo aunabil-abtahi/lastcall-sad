@@ -82,7 +82,7 @@ export async function GET(req: NextRequest) {
     const [listings, recentOrders] = await Promise.all([
       hydratePublicListings(
         listingIdsRes.rows.map((r) => r.id),
-        { currentUserId: uid, includeDraftDetails: true, nowMs: new Date(serverNow).getTime() }
+        { currentUserId: uid, nowMs: new Date(serverNow).getTime() }
       ),
       hydrateOrderSummaries(orderIdsRes.rows.map((r) => r.id)),
     ]);

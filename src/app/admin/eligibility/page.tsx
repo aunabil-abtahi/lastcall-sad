@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bus,
@@ -22,7 +22,8 @@ import {
   SuccessToast,
 } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
-import { formatBDT, formatDhakaDateTime, formatRelativeTime } from "@/lib/format";
+import { useConfirm } from "@/components/useConfirm";
+import { formatBDT, formatDhakaDateTime, formatHandoverMethod, formatRelativeTime } from "@/lib/format";
 import type { AdminEligibilityQueueItem } from "@/lib/types";
 import { AdminShell } from "../_components/AdminShell";
 
@@ -47,21 +48,26 @@ interface EvidencePreviewPayload {
 }
 
 const CHECKLIST_ITEMS = [
-  "1. Issuer / Operator Identified & Active",
-  "2. Unused Booking / Ownership Evidence Valid",
-  "3. Issuer / Operator Permits Name / Counter Transfer (No NID Lock)",
-  "4. Transfer Cutoff <= Event Start / Bus Departure",
-  "5. Canonical Reference Hash Unique — No Active/Sold Duplicate",
-  "6. Supported Handover Channel & Evidence Documented",
+  "The issuer or bus operator is real and still operating",
+  "The proof shows an unused ticket that belongs to the seller",
+  "The issuer or operator allows the ticket to change hands",
+  "The handover deadline is before the event or departure",
+  "The same ticket is not already listed or sold",
+  "The way the ticket will be handed over is clear",
 ];
 
 const OBSERVED_STATUS_OPTIONS = [
-  "Verified Active & Transferable",
-  "Duplicate Canonical Reference Detected",
-  "Non-Transferable / Prohibited Issuer Policy",
-  "Unknown Issuer Policy (Insufficient Evidence)",
-  "Expired or Mismatched Booking Evidence",
+  "Valid and can be transferred",
+  "Duplicate ticket",
+  "Transfer not allowed by the issuer",
+  "Transfer rules unknown",
+  "Proof expired or does not match",
 ];
+
+const POLICY_FLAG_LABELS: Record<string, string> = {
+  PROHIBITED_TRANSFER_POLICY: "The issuer does not allow transfers",
+  UNKNOWN_ISSUER_POLICY: "The issuer's transfer rules are unknown",
+};
 
 export default function AdminEligibilityDeskPage() {
   const { apiFetch } = useAuth();
@@ -86,6 +92,7 @@ export default function AdminEligibilityDeskPage() {
   const [handoverMethod, setHandoverMethod] = useState<string>("");
   const [reason, setReason] = useState<string>("");
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const { confirm, confirmDialog } = useConfirm();
 
   const loadQueue = useCallback(
     async (keepSelectedId?: number | null) => {
@@ -106,7 +113,7 @@ export default function AdminEligibilityDeskPage() {
         }
       } catch (err) {
         setError(
-          err instanceof ApiError ? err.message : "Failed to load Eligibility Review queue."
+          err instanceof ApiError ? err.message : "Could not load the tickets."
         );
       } finally {
         setLoading(false);
@@ -124,9 +131,11 @@ export default function AdminEligibilityDeskPage() {
     [items, selectedId]
   );
 
-  // Sync decision form defaults when selected submission changes
+  // Start a fresh form only when another ticket is selected, so a refresh keeps what was typed
+  const formListingId = useRef<number | null>(null);
   useEffect(() => {
-    if (!selectedItem) return;
+    if (!selectedItem || formListingId.current === selectedItem.listing.id) return;
+    formListingId.current = selectedItem.listing.id;
     const l = selectedItem.listing;
     const isDup = selectedItem.duplicate_warning.has_duplicate;
     const hasProhibited = selectedItem.policy_flags.includes("PROHIBITED_TRANSFER_POLICY");
@@ -144,20 +153,8 @@ export default function AdminEligibilityDeskPage() {
     setIssuerSource(source);
     setHandoverMethod(method);
     setReason("");
-
-    if (isDup) {
-      setObservedStatus("Duplicate Canonical Reference Detected");
-      setChecks([true, true, true, true, false, true]);
-    } else if (hasProhibited) {
-      setObservedStatus("Non-Transferable / Prohibited Issuer Policy");
-      setChecks([true, true, false, true, true, false]);
-    } else if (hasUnknown) {
-      setObservedStatus("Unknown Issuer Policy (Insufficient Evidence)");
-      setChecks([true, false, false, true, true, false]);
-    } else {
-      setObservedStatus("Verified Active & Transferable");
-      setChecks([false, false, false, false, !isDup, false]);
-    }
+    setChecks(CHECKLIST_ITEMS.map(() => false));
+    setObservedStatus(OBSERVED_STATUS_OPTIONS[isDup ? 1 : hasProhibited ? 2 : hasUnknown ? 3 : 0]);
   }, [selectedItem]);
 
   const handleLoadEvidence = async (evidenceId: number) => {
@@ -168,11 +165,24 @@ export default function AdminEligibilityDeskPage() {
         `/api/admin/evidence/${evidenceId}`
       );
       setEvidencePreviews((prev) => ({ ...prev, [evidenceId]: data }));
+      if (data.signedUrl) {
+        // Take the link away once it stops working
+        window.setTimeout(
+          () =>
+            setEvidencePreviews((prev) => {
+              if (prev[evidenceId]?.signedUrl !== data.signedUrl) return prev;
+              const next = { ...prev };
+              delete next[evidenceId];
+              return next;
+            }),
+          (data.expiresInSeconds ?? 180) * 1000
+        );
+      }
     } catch (err) {
       setError(
         err instanceof ApiError
           ? err.message
-          : "Unable to fetch signed admin evidence preview."
+          : "Could not open this proof."
       );
     } finally {
       setEvidenceLoadingId(null);
@@ -192,13 +202,28 @@ export default function AdminEligibilityDeskPage() {
     setToast(null);
 
     if (reason.trim().length < 3) {
-      setError("Mandatory Decision Reason (min 3 characters) is required for the audit trail.");
+      setError("Write a reason of at least 3 characters.");
       return;
     }
     if (decision === "approved" && !allChecksPassed) {
-      setError("All 6 Eligibility Verification Checklist points must pass before publishing live.");
+      setError("Tick all six checks before you approve this ticket.");
       return;
     }
+    const accepted = await confirm(
+      decision === "approved"
+        ? {
+            title: `Approve ${selectedItem.listing.title}?`,
+            message: "The ticket goes on sale right away.",
+            confirmLabel: "Approve ticket",
+          }
+        : {
+            title: `Reject ${selectedItem.listing.title}?`,
+            message: `The seller will see this reason: "${reason.trim()}"`,
+            confirmLabel: "Reject ticket",
+            danger: true,
+          }
+    );
+    if (!accepted) return;
 
     setSubmitting(true);
     try {
@@ -215,13 +240,13 @@ export default function AdminEligibilityDeskPage() {
       });
       setToast(
         decision === "approved"
-          ? `Listing #${selectedItem.listing.id} (${selectedItem.listing.title}) APPROVED & PUBLISHED LIVE. Decision logged in eligibility_decisions & audit_logs.`
-          : `Listing #${selectedItem.listing.id} (${selectedItem.listing.title}) REJECTED with recorded reason and seller notified.`
+          ? `${selectedItem.listing.title} is now on sale.`
+          : `${selectedItem.listing.title} was rejected and the seller was told why.`
       );
       await loadQueue(null);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Failed to record eligibility decision."
+        err instanceof ApiError ? err.message : "Could not save your decision."
       );
     } finally {
       setSubmitting(false);
@@ -232,13 +257,12 @@ export default function AdminEligibilityDeskPage() {
 
   return (
     <AdminShell
-      title="Ticket Eligibility Review"
-      subtitle="3-pane Event Ticket & Intercity Bus verification desk backed by the Private Evidence Vault and Duplicate Ticket Guard."
-      eyebrow="ADMIN REVIEW DESK · PRIVATE EVIDENCE VAULT"
+      title="Ticket approvals"
+      subtitle="Check the proof for each event or bus ticket before it goes on sale."
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full border border-[#C97A10]/40 bg-[#FEF6E6] px-3 py-1 font-mono text-xs font-semibold text-[#8A5106] tabular-nums">
-            {items.length} QUEUED · {duplicateCount} DUPLICATE ALERT
+            {items.length} shown · {duplicateCount} possible duplicate{duplicateCount === 1 ? "" : "s"}
           </span>
           <button
             type="button"
@@ -251,18 +275,20 @@ export default function AdminEligibilityDeskPage() {
         </div>
       }
     >
+      {confirmDialog}
       {/* Queue Filter Pills */}
       <div className="mb-5 flex flex-wrap items-center gap-2">
         {[
-          { key: "pending_review", label: "Pending Review Queue" },
-          { key: "published", label: "Approved & Live" },
-          { key: "rejected", label: "Rejected History" },
-          { key: "all", label: "All Entitlements" },
+          { key: "pending_review", label: "Waiting for review" },
+          { key: "published", label: "Approved" },
+          { key: "rejected", label: "Rejected" },
+          { key: "all", label: "All" },
         ].map((tab) => (
           <button
             key={tab.key}
             type="button"
             onClick={() => setStatusFilter(tab.key)}
+            aria-pressed={statusFilter === tab.key}
             className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               statusFilter === tab.key
                 ? "border-[#162040] bg-[#162040] text-white"
@@ -274,17 +300,17 @@ export default function AdminEligibilityDeskPage() {
         ))}
       </div>
 
-      {error && <ErrorBanner title="Eligibility Decision Blocked" message={error} className="mb-5" />}
+      {error && <ErrorBanner message={error} className="mb-5" />}
       {toast && (
         <SuccessToast
-          title="Eligibility Decision Recorded"
+          title="Decision saved"
           message={toast}
           onDismiss={() => setToast(null)}
           className="mb-5"
         />
       )}
 
-      {loading ? (
+      {loading && items.length === 0 ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 animate-pulse">
           <div className="h-[520px] rounded-2xl border border-[#E5E0D6] bg-white lg:col-span-3" />
           <div className="h-[520px] rounded-2xl border border-[#E5E0D6] bg-white lg:col-span-5" />
@@ -292,8 +318,8 @@ export default function AdminEligibilityDeskPage() {
         </div>
       ) : items.length === 0 ? (
         <EmptyState
-          title="Eligibility queue is clear"
-          description="No Event Ticket or Intercity Bus submissions match this queue filter right now."
+          title="Nothing to show"
+          description="No event or bus tickets match this filter."
           icon={<FileSearch className="h-5 w-5" aria-hidden="true" />}
         />
       ) : (
@@ -305,7 +331,7 @@ export default function AdminEligibilityDeskPage() {
             className="rounded-2xl border border-[#E5E0D6] bg-white p-4 lg:col-span-3"
           >
             <div className="flex items-center justify-between border-b border-[#E5E0D6] pb-3">
-              <h2 className="font-display text-sm font-bold text-[#162040]">Review Queue</h2>
+              <h2 className="font-display text-sm font-bold text-[#162040]">Tickets</h2>
               <span className="rounded bg-[#F2EFE9] px-2 py-0.5 font-mono text-[11px] font-bold text-[#162040] tabular-nums">
                 {items.length}
               </span>
@@ -323,17 +349,18 @@ export default function AdminEligibilityDeskPage() {
                     key={item.listing.id}
                     type="button"
                     onClick={() => setSelectedId(item.listing.id)}
+                    aria-pressed={isSelected}
                     className={`w-full rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
                       isSelected
                         ? "border-[#162040] bg-[#FAF8F5] ring-2 ring-[#162040]/15"
                         : isDup
-                          ? "border-[#E6484D]/50 bg-[#FDECEC]/45 hover:bg-[#FDECEC]/80"
+                          ? "border-[#DC2626]/50 bg-[#FDECEC]/45 hover:bg-[#FDECEC]/80"
                           : "border-[#E5E0D6] bg-white hover:bg-[#FAF8F5]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[11px] font-bold text-[#667085]">
-                        #ELG-{item.listing.id}
+                        #{item.listing.id}
                       </span>
                       <span className="font-mono text-[10px] text-[#667085]">
                         {formatRelativeTime(item.listing.created_at)}
@@ -347,14 +374,14 @@ export default function AdminEligibilityDeskPage() {
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <CategoryPill category={item.listing.category} size="sm" />
                       {isDup && (
-                        <span className="inline-flex items-center gap-1 rounded bg-[#E6484D] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                        <span className="inline-flex items-center gap-1 rounded bg-[#DC2626] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                           <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
-                          DUPLICATE
+                          Duplicate
                         </span>
                       )}
                       {hasPolicyFlag && (
                         <span className="inline-flex items-center gap-1 rounded bg-[#FEF6E6] border border-[#C97A10]/45 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#8A5106]">
-                          POLICY FLAG
+                          Check transfer rules
                         </span>
                       )}
                     </div>
@@ -380,7 +407,7 @@ export default function AdminEligibilityDeskPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E0D6] pb-3">
                 <div>
                   <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#667085]">
-                    SUBMISSION #{selectedItem.listing.id} · UNIT #{selectedItem.sale_unit.id}
+                    Listing #{selectedItem.listing.id}
                   </p>
                   <h2 className="mt-0.5 font-display text-lg font-bold text-[#162040]">
                     {selectedItem.listing.title}
@@ -391,12 +418,12 @@ export default function AdminEligibilityDeskPage() {
 
               {/* Canonical Opaque Reference Duplicate Check Banner (FR-EVENT-03 / FR-BUS-02) */}
               {selectedItem.duplicate_warning.has_duplicate ? (
-                <div className="rounded-xl border border-[#E6484D] bg-[#FDECEC] p-3.5 text-xs text-[#7F1D1D]">
+                <div className="rounded-xl border border-[#DC2626] bg-[#FDECEC] p-3.5 text-xs text-[#7F1D1D]">
                   <div className="flex items-start gap-2.5">
-                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#E6484D]" aria-hidden="true" />
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
                     <div>
-                      <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#B9282E]">
-                        DUPLICATE TICKET REFERENCE WARNING
+                      <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">
+                        Possible duplicate ticket
                       </p>
                       <p className="mt-1 leading-relaxed">
                         {selectedItem.duplicate_warning.reason}
@@ -408,12 +435,8 @@ export default function AdminEligibilityDeskPage() {
                 <div className="flex items-center gap-2.5 rounded-xl border border-[#0B7A57]/30 bg-[#E9F7F1] px-3.5 py-2.5 text-xs text-[#065F46]">
                   <ShieldCheck className="h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
                   <span>
-                    <strong>Canonical Duplicate Check: CLEAR</strong> — 0 active, held, or sold
-                    matches for issuer{" "}
-                    <code className="rounded bg-white/80 px-1 py-0.5 font-mono text-[11px] text-[#0B7A57]">
-                      {selectedItem.duplicate_warning.issuer_slug || "verified"}
-                    </code>
-                    .
+                    <strong>No duplicate found.</strong> This ticket number is not listed or sold
+                    anywhere else on LastCall.
                   </span>
                 </div>
               )}
@@ -422,7 +445,7 @@ export default function AdminEligibilityDeskPage() {
               {selectedItem.policy_flags.length > 0 && (
                 <div className="rounded-xl border border-[#C97A10]/45 bg-[#FEF6E6] p-3.5 text-xs text-[#713F12]">
                   <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#8A5106]">
-                    AUTOMATED POLICY FLAGS DETECTED
+                    Check before approving
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {selectedItem.policy_flags.map((flag) => (
@@ -430,7 +453,7 @@ export default function AdminEligibilityDeskPage() {
                         key={flag}
                         className="rounded border border-[#C97A10]/40 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#8A5106]"
                       >
-                        {flag}
+                        {POLICY_FLAG_LABELS[flag] ?? flag.replace(/_/g, " ").toLowerCase()}
                       </span>
                     ))}
                   </div>
@@ -446,7 +469,7 @@ export default function AdminEligibilityDeskPage() {
                     ) : (
                       <Ticket className="h-3.5 w-3.5 text-[#C97A10]" aria-hidden="true" />
                     )}
-                    <span>Ticket Metadata Summary</span>
+                    <span>Ticket details</span>
                   </span>
                   <span className="font-mono text-sm font-bold text-[#162040] tabular-nums">
                     {formatBDT(selectedItem.listing.sale_price_minor)}{" "}
@@ -488,14 +511,14 @@ export default function AdminEligibilityDeskPage() {
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[#667085]">Departure (+06:00)</dt>
+                      <dt className="text-[#667085]">Departs</dt>
                       <dd className="mt-0.5 font-mono text-[#162040] tabular-nums">
                         {formatDhakaDateTime(selectedItem.listing.bus_details.departure_at)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[#667085]">Transfer Cutoff</dt>
-                      <dd className="mt-0.5 font-mono text-[#B9282E] tabular-nums">
+                      <dt className="text-[#667085]">Hand over by</dt>
+                      <dd className="mt-0.5 font-mono text-[#B91C1C] tabular-nums">
                         {formatDhakaDateTime(selectedItem.listing.bus_details.transfer_deadline_at)}
                       </dd>
                     </div>
@@ -529,14 +552,14 @@ export default function AdminEligibilityDeskPage() {
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[#667085]">Event Start (+06:00)</dt>
+                      <dt className="text-[#667085]">Event starts</dt>
                       <dd className="mt-0.5 font-mono text-[#162040] tabular-nums">
                         {formatDhakaDateTime(selectedItem.listing.event_details.event_start_at)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[#667085]">Transfer Cutoff</dt>
-                      <dd className="mt-0.5 font-mono text-[#B9282E] tabular-nums">
+                      <dt className="text-[#667085]">Hand over by</dt>
+                      <dd className="mt-0.5 font-mono text-[#B91C1C] tabular-nums">
                         {formatDhakaDateTime(selectedItem.listing.event_details.transfer_deadline_at)}
                       </dd>
                     </div>
@@ -545,10 +568,12 @@ export default function AdminEligibilityDeskPage() {
 
                 <div className="mt-3 border-t border-[#E5E0D6] pt-2.5 text-xs text-[#4B5563]">
                   <strong>Seller:</strong> {selectedItem.listing.seller_display_name} ·{" "}
-                  <strong>Declared Handover:</strong>{" "}
-                  {selectedItem.listing.bus_details?.permitted_handover_method ||
-                    selectedItem.listing.event_details?.permitted_handover_method ||
-                    "—"}
+                  <strong>Handover:</strong>{" "}
+                  {formatHandoverMethod(
+                    selectedItem.listing.bus_details?.permitted_handover_method ||
+                      selectedItem.listing.event_details?.permitted_handover_method ||
+                      "—"
+                  )}
                 </div>
               </div>
 
@@ -557,7 +582,7 @@ export default function AdminEligibilityDeskPage() {
                 <div className="flex items-center justify-between gap-2 border-b border-white/15 px-4 py-3">
                   <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
                     <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>PRIVATE EVIDENCE VAULT · ADMIN REVIEWERS ONLY</span>
+                    <span>Private proof, administrators only</span>
                   </div>
                   <Eye className="h-4 w-4 text-white/70" aria-hidden="true" />
                 </div>
@@ -565,7 +590,7 @@ export default function AdminEligibilityDeskPage() {
                 <div className="space-y-3 p-4">
                   {selectedItem.evidence.length === 0 ? (
                     <p className="text-xs text-white/75">
-                      No private evidence records attached to this submission.
+                      No proof was attached.
                     </p>
                   ) : (
                     selectedItem.evidence.map((ev) => {
@@ -580,9 +605,7 @@ export default function AdminEligibilityDeskPage() {
                               <p className="font-mono text-[11px] font-bold uppercase text-[#93C5FD]">
                                 {ev.evidence_type.replace(/_/g, " ")} · #EV-{ev.id}
                               </p>
-                              <p className="mt-0.5 truncate font-mono text-xs text-white">
-                                {ev.storage_path}
-                              </p>
+
                               {ev.summary_note && (
                                 <p className="mt-1 text-xs text-white/80">{ev.summary_note}</p>
                               )}
@@ -596,10 +619,10 @@ export default function AdminEligibilityDeskPage() {
                               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>
                                 {evidenceLoadingId === ev.id
-                                  ? "Decrypting..."
+                                  ? "Opening..."
                                   : preview
-                                    ? "Refresh Signed URL"
-                                    : "Inspect Private Proof"}
+                                    ? "Get a new link"
+                                    : "View proof"}
                               </span>
                             </button>
                           </div>
@@ -609,29 +632,15 @@ export default function AdminEligibilityDeskPage() {
                             <div className="mt-3 rounded-lg bg-white p-3.5 text-[#111827]">
                               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E0D6] pb-2">
                                 <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#0B7A57]">
-                                  ADMIN-ONLY VERIFIED METADATA · MODE: {preview.mode}
+                                  Ticket reference
                                 </span>
                                 {preview.adminVerificationContext?.private_reference && (
                                   <span className="rounded border border-[#162040]/25 bg-[#FAF8F5] px-2 py-0.5 font-mono text-xs font-bold text-[#162040]">
-                                    REF: {preview.adminVerificationContext.private_reference}
+                                    {preview.adminVerificationContext.private_reference}
                                   </span>
                                 )}
                               </div>
-                              <div className="mt-2 grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
-                                <p>
-                                  <span className="text-[#667085]">Issuer Slug: </span>
-                                  <span className="font-mono font-semibold text-[#162040]">
-                                    {preview.adminVerificationContext?.issuer_slug || "—"}
-                                  </span>
-                                </p>
-                                <p>
-                                  <span className="text-[#667085]">SHA-256 Hash: </span>
-                                  <span className="font-mono text-[#162040]">
-                                    {preview.adminVerificationContext?.canonical_ref_hash_prefix ||
-                                      "—"}
-                                  </span>
-                                </p>
-                              </div>
+
                               {preview.signedUrl ? (
                                 <a
                                   href={preview.signedUrl}
@@ -640,7 +649,8 @@ export default function AdminEligibilityDeskPage() {
                                   className="mt-2.5 inline-flex items-center gap-1.5 rounded-md bg-[#162040] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E2954]"
                                 >
                                   <span>
-                                    Open Short-Lived Signed Document ({preview.expiresInSeconds ?? 180}s)
+                                    Open document (link works for{" "}
+                                    {Math.round((preview.expiresInSeconds ?? 180) / 60)} minutes)
                                   </span>
                                 </a>
                               ) : (
@@ -663,7 +673,7 @@ export default function AdminEligibilityDeskPage() {
               {selectedItem.previous_decisions.length > 0 && (
                 <div className="rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] p-3.5">
                   <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#667085]">
-                    Previous Audit Decisions ({selectedItem.previous_decisions.length})
+                    Earlier decisions ({selectedItem.previous_decisions.length})
                   </p>
                   <div className="mt-2 space-y-2">
                     {selectedItem.previous_decisions.map((d) => (
@@ -687,14 +697,26 @@ export default function AdminEligibilityDeskPage() {
           )}
 
           {/* RIGHT PANE: 6-Point Eligibility Checklist & Decision Controls */}
-          {selectedItem && (
+          {selectedItem && selectedItem.listing.listing_status !== "pending_review" && (
             <section
-              aria-label="6-Point Eligibility Verification Decision"
+              aria-label="Decision"
+              className="h-fit rounded-2xl border border-[#E5E0D6] bg-white p-5 lg:col-span-4"
+            >
+              <h2 className="font-display text-base font-bold text-[#162040]">Already decided</h2>
+              <p className="mt-2 text-sm text-[#4B5563]">
+                This ticket is no longer waiting for review. The earlier decisions are listed with
+                its details.
+              </p>
+            </section>
+          )}
+          {selectedItem?.listing.listing_status === "pending_review" && (
+            <section
+              aria-label="Decision"
               className="rounded-2xl border border-[#E5E0D6] bg-white p-5 lg:col-span-4"
             >
               <div className="flex items-center justify-between border-b border-[#E5E0D6] pb-3">
                 <h2 className="font-display text-base font-bold text-[#162040]">
-                  6-Point Eligibility Decision
+                  Your decision
                 </h2>
                 <span
                   className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${
@@ -703,7 +725,7 @@ export default function AdminEligibilityDeskPage() {
                       : "bg-[#FEF6E6] text-[#8A5106]"
                   }`}
                 >
-                  {passedCount}/6 PASSED
+                  {passedCount} of 6 checked
                 </span>
               </div>
 
@@ -736,7 +758,7 @@ export default function AdminEligibilityDeskPage() {
                     htmlFor="elg-source"
                     className="block text-xs font-semibold text-[#162040]"
                   >
-                    Issuer / Operator Source *
+                    Issuer or operator *
                   </label>
                   <input
                     id="elg-source"
@@ -752,7 +774,7 @@ export default function AdminEligibilityDeskPage() {
                     htmlFor="elg-observed"
                     className="block text-xs font-semibold text-[#162040]"
                   >
-                    Observed Eligibility Status *
+                    What did you find? *
                   </label>
                   <select
                     id="elg-observed"
@@ -773,7 +795,7 @@ export default function AdminEligibilityDeskPage() {
                     htmlFor="elg-handover"
                     className="block text-xs font-semibold text-[#162040]"
                   >
-                    Approved Handover Method (required to Approve)
+                    Handover method (needed to approve)
                   </label>
                   <input
                     id="elg-handover"
@@ -789,7 +811,7 @@ export default function AdminEligibilityDeskPage() {
                     htmlFor="elg-reason"
                     className="block text-xs font-semibold text-[#162040]"
                   >
-                    Reviewer Decision Reason (Logged in Audit Trail) *
+                    Reason for your decision *
                   </label>
                   <textarea
                     id="elg-reason"
@@ -797,7 +819,7 @@ export default function AdminEligibilityDeskPage() {
                     required
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder="e.g., Verified Green Line Arambagh counter transfer eligibility, unique canonical PNR hash, and valid cutoff <= departure."
+                    placeholder="e.g., Green Line confirmed the seat and allows a name change at the Arambagh counter."
                     className="mt-1 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-xs text-[#111827] placeholder:text-[#667085]"
                   />
                 </div>
@@ -815,17 +837,17 @@ export default function AdminEligibilityDeskPage() {
                     className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0B7A57] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#096347] disabled:opacity-45 cursor-pointer"
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    <span>{submitting ? "Saving..." : "Approve & Publish"}</span>
+                    <span>{submitting ? "Saving..." : "Approve"}</span>
                   </button>
 
                   <button
                     type="button"
                     disabled={submitting || reason.trim().length < 3}
                     onClick={() => void submitDecision("rejected")}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E6484D] bg-[#E6484D] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#C8373C] disabled:opacity-45 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#DC2626] bg-[#DC2626] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#C8373C] disabled:opacity-45 cursor-pointer"
                   >
                     <XCircle className="h-4 w-4" aria-hidden="true" />
-                    <span>{submitting ? "Saving..." : "Reject with Reason"}</span>
+                    <span>{submitting ? "Saving..." : "Reject"}</span>
                   </button>
                 </div>
               </div>

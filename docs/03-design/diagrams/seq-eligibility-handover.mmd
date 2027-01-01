@@ -31,18 +31,18 @@ sequenceDiagram
         App->>Priv: Generate short-lived signed URL for private evidence
         Admin->>Issuer: Verify ownership, validity and operator/event transfer permission
         alt Eligible and Transfer Permitted
-            Admin->>App: POST /api/admin/eligibility (decision=approved, method, expiry, reason)
+            Admin->>App: POST /api/admin/eligibility/[listingId]/decide (decision=approved, method, expiry, reason)
             App->>DB: BEGIN — INSERT eligibility_decisions (approved)
             App->>DB: UPDATE listings (published) and sale_units (available) then COMMIT
             App-->>Seller: Listing published in public catalogue
         else Prohibited, Unknown Policy, Expired or Mismatched Evidence (FR-VERIFY-01, FR-TRANS-03)
-            Admin->>App: POST /api/admin/eligibility (decision=rejected, reason)
+            Admin->>App: POST /api/admin/eligibility/[listingId]/decide (decision=rejected, reason)
             App->>DB: INSERT eligibility_decisions (rejected, reason) and UPDATE listings (rejected)
             App-->>Seller: Listing rejected with recorded reason (never published)
         end
 
         Note over Seller,Buyer: Phase 3 — Authorised Fulfilment and Custody Transfer (After Confirmed Order)
-        Seller->>App: Confirm handover via approved method before transfer_deadline_at
+        Seller->>App: Confirm handover with the buyer's handover code before transfer_deadline_at
         App->>DB: Verify order=confirmed, actor authorised, no open_blocking exception_case, eligibility valid
         alt Blocking Exception Open or Past Transfer Deadline or Wrong Method (FR-ORDER-08, FR-ORDER-14)
             App-->>Seller: 403/409 Fulfilment blocked (past deadline -> Missed without auto-refund/restock)

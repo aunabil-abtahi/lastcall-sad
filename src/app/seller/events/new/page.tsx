@@ -16,14 +16,10 @@ import {
   SuccessToast,
 } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
-import { formatDhakaDateTime } from "@/lib/format";
+import { dhakaInputToIso, formatDhakaDateTime, toDhakaInput } from "@/lib/format";
 import type { EventRecord, Location } from "@/lib/types";
 import { SellerShell } from "../../_components/SellerShell";
 
-function toLocalDateTimeInput(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 export default function CreateEventPage() {
   const { apiFetch } = useAuth();
@@ -39,7 +35,7 @@ export default function CreateEventPage() {
   const [venueName, setVenueName] = useState<string>("");
   const [locationId, setLocationId] = useState<string>("");
   const [eventStartAt, setEventStartAt] = useState<string>(() =>
-    toLocalDateTimeInput(new Date(Date.now() + 72 * 3600 * 1000))
+    toDhakaInput(new Date(Date.now() + 72 * 3600 * 1000))
   );
   const [description, setDescription] = useState<string>("");
 
@@ -51,18 +47,18 @@ export default function CreateEventPage() {
         apiFetch<{ events: EventRecord[] }>("/api/events?mine=true&upcoming=false"),
       ]);
       setLocations(locRes.locations ?? []);
-      if (locRes.locations?.length && !locationId) {
-        setLocationId(String(locRes.locations[0].id));
+      if (locRes.locations?.length) {
+        setLocationId((current) => current || String(locRes.locations[0].id));
       }
       setMyEvents(evRes.events ?? []);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Failed to load organizer event metadata."
+        err instanceof ApiError ? err.message : "Could not load your events."
       );
     } finally {
       setLoading(false);
     }
-  }, [apiFetch, locationId]);
+  }, [apiFetch]);
 
   useEffect(() => {
     void loadData();
@@ -73,9 +69,13 @@ export default function CreateEventPage() {
     setError(null);
     setSuccess(null);
 
-    const parsedDate = new Date(eventStartAt);
-    if (Number.isNaN(parsedDate.getTime()) || parsedDate.getTime() <= Date.now()) {
-      setError("Event start date and time must be strictly in the future.");
+    const startIso = dhakaInputToIso(eventStartAt);
+    if (!startIso || new Date(startIso).getTime() <= Date.now()) {
+      setError("Choose an event start time in the future.");
+      return;
+    }
+    if (!locationId) {
+      setError("Choose the city and area of the event.");
       return;
     }
 
@@ -87,7 +87,7 @@ export default function CreateEventPage() {
           event_name: eventName.trim(),
           venue_name: venueName.trim(),
           location_id: Number(locationId),
-          event_start_at: parsedDate.toISOString(),
+          event_start_at: startIso,
           description: description.trim() || null,
         },
       });
@@ -98,7 +98,7 @@ export default function CreateEventPage() {
       await loadData();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Could not create structured event."
+        err instanceof ApiError ? err.message : "Could not create the event."
       );
     } finally {
       setSubmitting(false);
@@ -107,16 +107,16 @@ export default function CreateEventPage() {
 
   return (
     <SellerShell
-      title="Create Structured Event"
-      subtitle="Verified Event Organizers can register upcoming Bangladesh events to issue verified serialized tickets."
+      title="Create an event"
+      subtitle="Add an upcoming event, then list tickets for it."
       requireCommercialTypes={["event_organizer"]}
     >
       {error && <ErrorBanner message={error} className="mb-6" />}
       {success && (
         <SuccessToast
-          title={`Event Created — ${success.event_name}`}
+          title={`Event created: ${success.event_name}`}
           message={`Venue: ${success.venue_name} · Starts ${formatDhakaDateTime(success.event_start_at)}`}
-          code={`EVENT_ID #${success.id}`}
+
           onDismiss={() => setSuccess(null)}
           className="mb-6"
         />
@@ -128,10 +128,7 @@ export default function CreateEventPage() {
           onSubmit={handleSubmit}
           className="rounded-2xl border border-[#E5E0D6] bg-white p-6 lg:col-span-7"
         >
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#C97A10]">
-            EVENT ISSUANCE
-          </p>
-          <h2 className="mt-1 font-display text-xl font-bold text-[#162040]">
+          <h2 className="font-display text-xl font-bold text-[#162040]">
             New Upcoming Event
           </h2>
 
@@ -205,7 +202,7 @@ export default function CreateEventPage() {
                 htmlFor="event-start"
                 className="block text-sm font-semibold text-[#162040]"
               >
-                Event Start Date &amp; Time (Asia/Dhaka +06:00) *
+                Event start (Bangladesh time) *
               </label>
               <input
                 id="event-start"
@@ -225,7 +222,7 @@ export default function CreateEventPage() {
                 htmlFor="event-desc"
                 className="block text-sm font-semibold text-[#162040]"
               >
-                Event Description &amp; Gate Transfer Notes
+                Description and entry notes
               </label>
               <textarea
                 id="event-desc"
@@ -244,7 +241,7 @@ export default function CreateEventPage() {
               href="/seller/listings/new?tab=event_ticket"
               className="rounded-lg border border-[#E5E0D6] bg-white px-4 py-2.5 text-sm font-semibold text-[#162040] hover:bg-[#F2EFE9]"
             >
-              Go to Ticket Studio
+              List a ticket
             </Link>
             <button
               type="submit"
@@ -261,14 +258,14 @@ export default function CreateEventPage() {
         <aside className="rounded-2xl border border-[#E5E0D6] bg-white p-6 lg:col-span-5">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-lg font-bold text-[#162040]">
-              Your Organized Events
+              Your events
             </h2>
             <span className="rounded-full bg-[#F2EFE9] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#162040] tabular-nums">
               {myEvents.length}
             </span>
           </div>
           <p className="mt-1 text-xs text-[#667085]">
-            Select any upcoming event below to pre-fill the Event Ticket submission form.
+            Choose an upcoming event to list a ticket for it.
           </p>
 
           <div className="mt-4 space-y-3">
@@ -280,11 +277,15 @@ export default function CreateEventPage() {
             ) : myEvents.length === 0 ? (
               <EmptyState
                 title="No events registered yet"
-                description="Create your first structured Dhaka event on the left to start issuing tickets."
+                description="Create your first event to start listing tickets."
                 icon={<CalendarDays className="h-5 w-5" aria-hidden="true" />}
               />
             ) : (
-              myEvents.map((ev) => (
+              myEvents.map((ev) => {
+                const isUpcoming =
+                  ev.event_status === "upcoming" &&
+                  new Date(ev.event_start_at).getTime() > Date.now();
+                return (
                 <div
                   key={ev.id}
                   className="rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] p-4"
@@ -303,25 +304,40 @@ export default function CreateEventPage() {
                       </p>
                     </div>
                     <StatusBadge
-                      status={ev.event_status === "upcoming" ? "published" : ev.event_status}
-                      label={ev.event_status}
+                      status={
+                        isUpcoming
+                          ? "published"
+                          : ev.event_status === "upcoming"
+                            ? "expired"
+                            : ev.event_status
+                      }
+                      label={
+                        isUpcoming
+                          ? "Upcoming"
+                          : ev.event_status === "cancelled"
+                            ? "Cancelled"
+                            : "Past"
+                      }
                     />
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E0D6] pt-2.5">
                     <span className="font-mono text-xs text-[#667085] tabular-nums">
                       {formatDhakaDateTime(ev.event_start_at)}
                     </span>
-                    <Link
-                      href={`/seller/listings/new?tab=event_ticket&eventId=${ev.id}`}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#162040] hover:text-[#0B7A57]"
-                    >
-                      <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Issue Ticket</span>
-                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                    </Link>
+                    {isUpcoming && (
+                      <Link
+                        href={`/seller/listings/new?tab=event_ticket&eventId=${ev.id}`}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#162040] hover:text-[#0B7A57]"
+                      >
+                        <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>List a ticket</span>
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    )}
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </aside>

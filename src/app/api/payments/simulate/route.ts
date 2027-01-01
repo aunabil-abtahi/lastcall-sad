@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ZodError } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { handleApiError } from "@/lib/http";
@@ -70,7 +71,13 @@ export async function POST(req: NextRequest) {
       serverNow: nowRes.rows[0]?.now ?? new Date().toISOString(),
     });
   } catch (err) {
-    if (err instanceof Error && !("code" in err) && !("httpStatus" in err)) {
+    if (
+      err instanceof Error &&
+      !(err instanceof ZodError) &&
+      !(err instanceof SyntaxError) &&
+      !("code" in err) &&
+      !("httpStatus" in err)
+    ) {
       return handleApiError(
         Object.assign(err, { httpStatus: 409, code: "PAYMENT_SIMULATION_CONFLICT" })
       );

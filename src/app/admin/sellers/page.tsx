@@ -16,6 +16,7 @@ import {
   SuccessToast,
 } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
+import { useConfirm } from "@/components/useConfirm";
 import { formatDhakaDateTime } from "@/lib/format";
 import type { AccountStatus, SellerType, VerificationStatus } from "@/lib/types";
 import { AdminShell } from "../_components/AdminShell";
@@ -48,6 +49,10 @@ export default function AdminSellersKycPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
+  // Signed document links by seller profile id, removed again when they stop working
+  const [documentLinks, setDocumentLinks] = useState<Record<number, string>>({});
+  const [documentLoadingId, setDocumentLoadingId] = useState<number | null>(null);
+  const { confirm, confirmDialog } = useConfirm();
 
   const loadSellers = useCallback(async () => {
     setLoading(true);
@@ -58,7 +63,7 @@ export default function AdminSellersKycPage() {
       setSellers(res.sellers ?? []);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Failed to load Seller KYC queue."
+        err instanceof ApiError ? err.message : "Could not load seller applications."
       );
     } finally {
       setLoading(false);
@@ -69,6 +74,30 @@ export default function AdminSellersKycPage() {
     void loadSellers();
   }, [loadSellers]);
 
+  const loadDocument = async (seller: AdminSellerRow) => {
+    setDocumentLoadingId(seller.id);
+    setError(null);
+    try {
+      const res = await apiFetch<{ signedUrl: string; expiresInSeconds?: number }>(
+        `/api/admin/sellers/${seller.id}/document`
+      );
+      setDocumentLinks((prev) => ({ ...prev, [seller.id]: res.signedUrl }));
+      window.setTimeout(
+        () =>
+          setDocumentLinks((prev) => {
+            const next = { ...prev };
+            if (next[seller.id] === res.signedUrl) delete next[seller.id];
+            return next;
+          }),
+        (res.expiresInSeconds ?? 180) * 1000
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not open this document.");
+    } finally {
+      setDocumentLoadingId(null);
+    }
+  };
+
   const handleAction = async (
     seller: AdminSellerRow,
     action: "approve" | "reject" | "suspend"
@@ -78,9 +107,28 @@ export default function AdminSellersKycPage() {
     const reason = (reasons[seller.id] ?? "").trim();
     if (action === "reject" && reason.length < 3) {
       setError(
-        `Enter a mandatory rejection reason (min 3 chars) before rejecting ${seller.business_name || seller.full_name}.`
+        `Write a reason of at least 3 characters before rejecting ${seller.business_name || seller.full_name}.`
       );
       return;
+    }
+    if (action !== "approve") {
+      const name = seller.business_name || seller.full_name;
+      const accepted = await confirm(
+        action === "reject"
+          ? {
+              title: `Reject ${name}?`,
+              message: `They will see this reason: "${reason}"`,
+              confirmLabel: "Reject application",
+              danger: true,
+            }
+          : {
+              title: `Suspend ${name}?`,
+              message: "They will be signed out right away and cannot sign in until reactivated.",
+              confirmLabel: "Suspend account",
+              danger: true,
+            }
+      );
+      if (!accepted) return;
     }
 
     setBusyId(seller.id);
@@ -95,14 +143,14 @@ export default function AdminSellersKycPage() {
       });
       setToast(
         action === "approve"
-          ? `Approved Seller KYC for ${seller.business_name || seller.full_name}. Commercial seller permissions are now active.`
+          ? `${seller.business_name || seller.full_name} is approved and can start selling.`
           : action === "reject"
-            ? `Rejected Seller KYC for ${seller.business_name || seller.full_name} with recorded reason.`
-            : `Suspended seller account (${seller.email}) and immediately revoked active sessions.`
+            ? `${seller.business_name || seller.full_name} was rejected.`
+            : `${seller.email} is suspended and signed out.`
       );
       await loadSellers();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to update Seller KYC profile.");
+      setError(err instanceof ApiError ? err.message : "Could not update this seller.");
     } finally {
       setBusyId(null);
     }
@@ -110,8 +158,8 @@ export default function AdminSellersKycPage() {
 
   return (
     <AdminShell
-      title="Seller KYC Verification Desk"
-      subtitle="Vet commercial Food Business, Event Organizer, Intercity Bus Operator, and Individual Reseller applications."
+      title="Sellers"
+      subtitle="Check each application and its document before you approve it."
       actions={
         <button
           type="button"
@@ -123,11 +171,12 @@ export default function AdminSellersKycPage() {
         </button>
       }
     >
+      {confirmDialog}
       {/* Status Filters */}
       <div className="mb-5 flex flex-wrap gap-2">
         {[
-          { key: "", label: "All Applications" },
-          { key: "pending", label: "Pending Verification" },
+          { key: "", label: "All" },
+          { key: "pending", label: "Waiting" },
           { key: "approved", label: "Approved" },
           { key: "rejected", label: "Rejected" },
         ].map((tab) => (
@@ -135,6 +184,7 @@ export default function AdminSellersKycPage() {
             key={tab.key || "all"}
             type="button"
             onClick={() => setStatusFilter(tab.key)}
+            aria-pressed={statusFilter === tab.key}
             className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               statusFilter === tab.key
                 ? "border-[#162040] bg-[#162040] text-white"
@@ -149,7 +199,7 @@ export default function AdminSellersKycPage() {
       {error && <ErrorBanner message={error} className="mb-5" />}
       {toast && (
         <SuccessToast
-          title="Seller KYC Updated"
+          title="Seller updated"
           message={toast}
           onDismiss={() => setToast(null)}
           className="mb-5"
@@ -164,8 +214,8 @@ export default function AdminSellersKycPage() {
         </div>
       ) : sellers.length === 0 ? (
         <EmptyState
-          title="No seller KYC profiles found"
-          description="Submitted commercial and individual KYC applications will appear here for review."
+          title="No applications here"
+          description="New seller applications will appear here."
           icon={<BadgeCheck className="h-5 w-5" aria-hidden="true" />}
         />
       ) : (
@@ -178,9 +228,7 @@ export default function AdminSellersKycPage() {
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-[#667085]">
-                      #KYC-{s.id}
-                    </span>
+
                     <StatusBadge status={s.verification_status} size="md" />
                     <StatusBadge status={s.account_status} size="sm" />
                     <span className="rounded-md bg-[#F2EFE9] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#162040]">
@@ -207,18 +255,36 @@ export default function AdminSellersKycPage() {
                   </div>
 
                   {s.verification_document_path && (
-                    <div className="inline-flex items-center gap-2 rounded-lg border border-[#162040]/15 bg-[#FAF8F5] px-3 py-1.5 text-xs">
-                      <FileText className="h-3.5 w-3.5 text-[#162040]" aria-hidden="true" />
-                      <span className="text-[#667085]">private-evidence:</span>
-                      <code className="font-mono font-semibold text-[#162040]">
-                        {s.verification_document_path}
-                      </code>
+                    <div>
+                      {documentLinks[s.id] ? (
+                        <a
+                          href={documentLinks[s.id]}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-lg bg-[#162040] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1E2954]"
+                        >
+                          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Open document (link works for 3 minutes)</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={documentLoadingId === s.id}
+                          onClick={() => void loadDocument(s)}
+                          className="inline-flex items-center gap-2 rounded-lg border border-[#162040]/25 bg-[#FAF8F5] px-3 py-1.5 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9] disabled:opacity-60 cursor-pointer"
+                        >
+                          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            {documentLoadingId === s.id ? "Getting link..." : "View document"}
+                          </span>
+                        </button>
+                      )}
                     </div>
                   )}
 
                   {s.rejection_reason && (
-                    <p className="rounded-lg border border-[#E6484D]/35 bg-[#FDECEC] px-3 py-2 text-xs text-[#B9282E]">
-                      <strong>Recorded Rejection Reason:</strong> {s.rejection_reason}
+                    <p className="rounded-lg border border-[#DC2626]/35 bg-[#FDECEC] px-3 py-2 text-xs text-[#B91C1C]">
+                      <strong>Rejected because:</strong> {s.rejection_reason}
                     </p>
                   )}
 
@@ -240,7 +306,8 @@ export default function AdminSellersKycPage() {
                     onChange={(e) =>
                       setReasons((prev) => ({ ...prev, [s.id]: e.target.value }))
                     }
-                    placeholder="Mandatory rejection reason (required if rejecting)..."
+                    aria-label={`Reason for rejecting ${s.business_name || s.full_name}`}
+                    placeholder="Reason (needed to reject)"
                     className="w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-xs text-[#111827] placeholder:text-[#667085]"
                   />
                   <div className="flex flex-wrap gap-2">
@@ -255,9 +322,9 @@ export default function AdminSellersKycPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={busyId === s.id}
+                      disabled={busyId === s.id || s.verification_status === "rejected"}
                       onClick={() => void handleAction(s, "reject")}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#E6484D] px-3 py-2 text-xs font-semibold text-white hover:bg-[#C8373C] disabled:opacity-45 cursor-pointer"
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#DC2626] px-3 py-2 text-xs font-semibold text-white hover:bg-[#C8373C] disabled:opacity-45 cursor-pointer"
                     >
                       <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Reject</span>

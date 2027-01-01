@@ -21,6 +21,7 @@ export default function PreferencesPage() {
   const [preferredCity, setPreferredCity] = useState("");
   const [preferredArea, setPreferredArea] = useState("");
 
+  const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +40,7 @@ export default function PreferencesPage() {
         setPreferredCity(prefRes.preference.preferred_city ?? "");
         setPreferredArea(prefRes.preference.preferred_area ?? "");
       }
+      setLoaded(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not load your preferences.");
     } finally {
@@ -105,22 +107,21 @@ export default function PreferencesPage() {
     <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 space-y-6">
       <div>
         <p className="font-mono text-xs font-semibold tracking-wider text-[#667085] uppercase">
-          Personalization Controls
+          For You
         </p>
         <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
-          Discovery Preferences
+          Your Preferences
         </h1>
         <p className="mt-1 text-sm text-[#4B5563]">
-          Choose your preferred category and city/area in Bangladesh neighborhood to prioritize nearby rescues and
-          routes in your For You feed.
+          Pick a category and area you like. Matching offers show first on your For You page.
         </p>
       </div>
 
       {error && <ErrorBanner message={error} onRetry={() => void loadData()} />}
       {saved && (
         <SuccessToast
-          title="Discovery preferences updated"
-          message="Your personalized For You feed will immediately prioritize matching offers."
+          title="Preferences saved"
+          message="Your For You page now shows matching offers first."
           onDismiss={() => setSaved(false)}
         />
       )}
@@ -132,7 +133,7 @@ export default function PreferencesPage() {
         <div className="flex items-center gap-2 border-b border-[#E5E0D6] pb-3">
           <SlidersHorizontal className="h-4 w-4 text-[#162040]" aria-hidden="true" />
           <h2 className="font-display text-base font-bold text-[#162040]">
-            Feed Ranking Signals
+            What to show first
           </h2>
         </div>
 
@@ -153,6 +154,9 @@ export default function PreferencesPage() {
             <option value="food">Surplus Food Rescue</option>
             <option value="event_ticket">Verified Event Tickets</option>
             <option value="bus_ticket">Intercity Bus Tickets</option>
+            {!["", "food", "event_ticket", "bus_ticket"].includes(preferredCategory) && (
+              <option value={preferredCategory}>{preferredCategory.replace(/_/g, " ")}</option>
+            )}
           </select>
         </div>
 
@@ -205,12 +209,12 @@ export default function PreferencesPage() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B7A57] hover:underline"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>View My For You Picks →</span>
+            <span>View For You →</span>
           </Link>
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || !loaded}
             className="inline-flex items-center gap-2 rounded-xl bg-[#162040] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1E2954] disabled:opacity-60 cursor-pointer"
           >
             <Save className="h-4 w-4" aria-hidden="true" />

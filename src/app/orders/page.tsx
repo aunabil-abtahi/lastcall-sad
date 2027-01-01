@@ -88,7 +88,7 @@ export default function BuyerOrdersPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-xs font-semibold tracking-wider text-[#667085] uppercase">
-            Bangladesh (BST) · +06:00 · Verified Buyer Ledger
+            All times in Bangladesh Standard Time
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
             My Orders &amp; Reservations
@@ -100,13 +100,13 @@ export default function BuyerOrdersPage() {
           className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#162040] bg-white px-4 py-2.5 text-sm font-semibold text-[#162040] transition-colors hover:bg-[#F2EFE9]"
         >
           <Ticket className="h-4 w-4" aria-hidden="true" />
-          <span>Open Digital Ticket Wallet</span>
+          <span>Open Ticket Wallet</span>
         </Link>
       </div>
 
       {/* Filter Tabs */}
       <div
-        role="tablist"
+        role="group"
         aria-label="Order status filters"
         className="mt-6 flex flex-wrap items-center gap-2"
       >
@@ -123,8 +123,7 @@ export default function BuyerOrdersPage() {
             <button
               key={item.key}
               type="button"
-              role="tab"
-              aria-selected={active}
+              aria-pressed={active}
               onClick={() => setTab(item.key)}
               className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                 active
@@ -160,7 +159,7 @@ export default function BuyerOrdersPage() {
           <EmptyState
             icon={<Package className="h-5 w-5" />}
             title="No orders in this view"
-            description="Reserve a closing-hour surplus meal or an admin-verified Event or Intercity Bus seat to see your live orders here."
+            description="Food, event tickets and bus seats you reserve will show here."
             actionLabel="Explore Live Marketplace"
             actionHref="/"
           />
@@ -188,9 +187,9 @@ export default function BuyerOrdersPage() {
                         )}
                         <StatusBadge status={order.order_status} />
                         {order.has_blocking_exception && (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-[#E6484D] bg-[#FDECEC] px-2 py-0.5 text-[11px] font-semibold text-[#B9282E]">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[#DC2626] bg-[#FDECEC] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
                             <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                            Blocking Exception (D6)
+                            Handover Paused
                           </span>
                         )}
                       </div>
@@ -200,7 +199,7 @@ export default function BuyerOrdersPage() {
                       </h2>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#4B5563]">
-                        <span>Seller: {order.seller_display_name ?? "Verified Seller"}</span>
+                        <span>Seller: {order.seller_display_name ?? "—"}</span>
                         <span className="font-mono tabular-nums">
                           Qty: {order.quantity} {order.quantity === 1 ? "unit" : "units"}
                         </span>
@@ -213,7 +212,7 @@ export default function BuyerOrdersPage() {
 
                     <div className="flex flex-row items-center justify-between gap-4 border-t border-[#E5E0D6] pt-3 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0">
                       <div className="sm:text-right">
-                        <p className="text-[11px] text-[#667085]">Frozen Total</p>
+                        <p className="text-[11px] text-[#667085]">Total</p>
                         <p className="font-mono text-xl font-bold text-[#162040] tabular-nums">
                           {formatBDT(order.quoted_amount_minor)}
                         </p>
@@ -227,10 +226,11 @@ export default function BuyerOrdersPage() {
                               serverNow={serverNow}
                               variant="coral"
                               compact
+                              onExpire={loadOrders}
                             />
                             <Link
                               href={`/checkout/${order.id}`}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E6484D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#C9363B]"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#B91C1C]"
                             >
                               <span>Pay Now</span>
                               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -238,7 +238,7 @@ export default function BuyerOrdersPage() {
                           </>
                         )}
 
-                        {!isHeld && isTicket && order.order_status !== "declined" && order.order_status !== "expired" && (
+                        {isTicket && ["confirmed", "fulfilled", "missed"].includes(order.order_status) && (
                           <Link
                             href="/my-tickets"
                             className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9]"

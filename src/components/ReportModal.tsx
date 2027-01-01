@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Flag, X } from "lucide-react";
 import { ApiError, useAuth } from "./AuthProvider";
+import { ModalDialog } from "./ModalDialog";
 import { ErrorBanner, InlineFieldError, SuccessToast } from "./StateViews";
 
 export interface ReportModalProps {
@@ -39,13 +40,20 @@ export function ReportModal({
 
   if (!open) return null;
 
+  const handleClose = () => {
+    setSubmitted(false);
+    setError(null);
+    setFieldError(null);
+    onClose();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setFieldError(null);
 
     if (!authenticated) {
-      setError("Please sign in before submitting a safety or integrity report.");
+      setError("Please sign in to send a report.");
       return;
     }
 
@@ -76,32 +84,22 @@ export function ReportModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="report-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#162040]/55 p-4 backdrop-blur-xs"
-    >
-      <div className="w-full max-w-lg rounded-2xl border border-[#E5E0D6] bg-white p-6 shadow-xl">
+    <ModalDialog labelledBy="report-modal-title" onClose={handleClose}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FDECEC] text-[#B9282E]">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FDECEC] text-[#B91C1C]">
               <Flag className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
               <h2 id="report-modal-title" className="font-display text-lg font-bold text-[#162040]">
-                Report Integrity Issue
+                Report a Problem
               </h2>
               <p className="text-xs text-[#667085]">{targetLabel}</p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => {
-              setSubmitted(false);
-              setError(null);
-              onClose();
-            }}
+            onClick={handleClose}
             aria-label="Close report dialog"
             className="rounded-lg p-1.5 text-[#667085] hover:bg-[#F2EFE9] hover:text-[#162040] cursor-pointer"
           >
@@ -112,16 +110,13 @@ export function ReportModal({
         {submitted ? (
           <div className="mt-5 space-y-4">
             <SuccessToast
-              title="Report logged for Admin Desk triage"
-              message="Existing paid orders remain intact while an administrator reviews your report."
+              title="Report sent"
+              message="An administrator will review it. Orders you already paid for are not affected."
             />
             <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => {
-                  setSubmitted(false);
-                  onClose();
-                }}
+                onClick={handleClose}
                 className="rounded-lg bg-[#162040] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1E2954] cursor-pointer"
               >
                 Done
@@ -158,7 +153,7 @@ export function ReportModal({
                 htmlFor="report-reason-input"
                 className="block text-sm font-medium text-[#162040]"
               >
-                Describe what happened <span className="text-[#E6484D]">*</span>
+                Describe what happened <span className="text-[#DC2626]">*</span>
               </label>
               <textarea
                 id="report-reason-input"
@@ -177,7 +172,7 @@ export function ReportModal({
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 className="rounded-lg border border-[#E5E0D6] bg-white px-4 py-2 text-sm font-medium text-[#162040] hover:bg-[#F2EFE9] cursor-pointer"
               >
                 Cancel
@@ -185,15 +180,14 @@ export function ReportModal({
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-lg bg-[#E6484D] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#C9363B] disabled:opacity-60 cursor-pointer"
+                className="rounded-lg bg-[#DC2626] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#B91C1C] disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? "Submitting..." : "Submit Report"}
               </button>
             </div>
           </form>
         )}
-      </div>
-    </div>
+    </ModalDialog>
   );
 }
 

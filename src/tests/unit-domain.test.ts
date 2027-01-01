@@ -411,7 +411,7 @@ describe("Zod Validators, Regulatory Draft-Only Locks & Canonical Hash (lib/vali
     expect(validateUploadFile("application/pdf", 1024, "public-media").valid).toBe(false);
     expect(validateUploadFile("image/png", 6 * 1024 * 1024, "public-media").valid).toBe(false);
 
-    expect(validateUploadFile("application/pdf", 8 * 1024 * 1024, "private-evidence").valid).toBe(
+    expect(validateUploadFile("application/pdf", 3 * 1024 * 1024, "private-evidence").valid).toBe(
       true
     );
     expect(validateUploadFile("text/html", 512, "private-evidence").valid).toBe(false);
@@ -419,7 +419,7 @@ describe("Zod Validators, Regulatory Draft-Only Locks & Canonical Hash (lib/vali
       validateUploadFile("application/x-msdownload", 1024, "private-evidence").valid
     ).toBe(false);
     expect(
-      validateUploadFile("application/pdf", 11 * 1024 * 1024, "private-evidence").valid
+      validateUploadFile("application/pdf", 5 * 1024 * 1024, "private-evidence").valid
     ).toBe(false);
   });
 

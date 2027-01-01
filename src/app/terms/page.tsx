@@ -43,29 +43,29 @@ export default function TermsAndCompliancePage() {
         <div className="flex items-center gap-2">
           <UtensilsCrossed className="h-5 w-5 text-[#0B7A57]" aria-hidden="true" />
           <h2 className="font-display text-xl font-bold text-[#162040]">
-            1. Live vs Draft-Only Marketplace Categories
+            1. What Can Be Sold
           </h2>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="rounded-xl border border-[#0B7A57]/30 bg-[#E9F7F1]/50 p-4 space-y-2">
             <p className="font-mono text-xs font-bold text-[#0B7A57] uppercase">
-              Live Published Workflows (Must)
+              What you can buy and sell
             </p>
             <ul className="space-y-1.5 text-sm text-[#162040]">
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" />
                 <span>
                   <strong>Surplus Food Rescue:</strong> Multi-unit meal lots from KYC-verified food
-                  businesses with dynamic time-decay markdowns and declared Dhaka pickup &amp;
-                  suitability windows.
+                  businesses, at prices that drop towards closing time, with a clear pickup
+                  deadline and best-before time.
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" />
                 <span>
-                  <strong>Event Tickets:</strong> Organizer-issued and reseller-submitted passes
-                  vetted by the Admin Eligibility Review Desk with canonical duplicate blocking.
+                  <strong>Event Tickets:</strong> From organizers and resellers. An administrator
+                  checks each ticket, and the same ticket cannot be listed twice.
                 </span>
               </li>
               <li className="flex items-start gap-2">
@@ -80,7 +80,7 @@ export default function TermsAndCompliancePage() {
 
           <div className="rounded-xl border border-[#C97A10]/40 bg-[#FEF6E6]/65 p-4 space-y-2">
             <p className="font-mono text-xs font-bold text-[#8A5106] uppercase">
-              Draft-Only / Publication Blocked
+              Drafts only, not for sale
             </p>
             <ul className="space-y-1.5 text-sm text-[#713F12]">
               <li>
@@ -88,8 +88,8 @@ export default function TermsAndCompliancePage() {
                 Birth Registration with on-board identity checks and no public reassignment API.
               </li>
               <li>
-                <strong>Discount Coupons &amp; Gift Vouchers:</strong> Retained strictly in Draft-Only
-                mode without live external issuer balance verification APIs.
+                <strong>Discount Coupons &amp; Gift Vouchers:</strong> We cannot check their
+                balance with the issuer, so they can only be saved as drafts.
               </li>
             </ul>
           </div>
@@ -101,31 +101,27 @@ export default function TermsAndCompliancePage() {
         <div className="flex items-center gap-2">
           <CreditCard className="h-5 w-5 text-[#162040]" aria-hidden="true" />
           <h2 className="font-display text-xl font-bold text-[#162040]">
-            2. Dual-Mode Payment Sandbox &amp; Financial Invariants (D2 / D3)
+            2. Reservations, Payments &amp; Refunds
           </h2>
         </div>
 
         <ul className="space-y-2.5 text-sm text-[#4B5563]">
           <li>
-            <strong>Protected Sandbox Checkout:</strong> Payments run through{" "}
-            <strong>SSLCOMMERZ Sandbox</strong> and our built-in{" "}
-            <strong>Test Payment Sandbox</strong> using exact BDT minor units (paisa).
+            <strong>Test payments only:</strong> Checkout uses the SSLCOMMERZ sandbox, and some
+            servers also offer built-in test payments. No real money is taken.
           </li>
           <li>
-            <strong>Exclusive Holds &amp; Locked Prices:</strong> Acquiring a reservation
-            locks units exclusively for up to 10 minutes (capped by sales cutoff) and locks in the current BDT price.
+            <strong>Reservations:</strong> When you reserve, nobody else can buy those units and the
+            price stays fixed until the checkout timer ends or sales close, whichever is first.
           </li>
           <li>
-            <strong>Terminal Verified Decline (Decision D2):</strong> A verified payment decline
-            immediately closes the order as <code className="font-mono text-xs">Declined</code>,
-            releases eligible units back to Available stock, and requires acquiring a fresh hold to retry.
+            <strong>Declined payments:</strong> The order closes and the units go back on sale. You
+            can reserve again if they are still available.
           </li>
           <li>
-            <strong>Late/Excess Payments &amp; Zero Auto-Restock (Decision D3):</strong> Verified
-            funds arriving after hold expiry or after order closure route to{" "}
-            <code className="font-mono text-xs">refund_reviews</code> without altering unit allocation.
-            Once a unit is marked <code className="font-mono text-xs">Sold</code> (Payment Verified),
-            missed pickup or cancellation never automatically restocks it.
+            <strong>Late payments and missed pickups:</strong> A payment that arrives after the order
+            closed goes to an administrator for refund review. Paid orders that are not collected in
+            time are marked Missed and are not refunded automatically.
           </li>
         </ul>
       </section>
@@ -135,7 +131,7 @@ export default function TermsAndCompliancePage() {
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-[#0B7A57]" aria-hidden="true" />
           <h2 className="font-display text-xl font-bold text-[#162040]">
-            3. Verified Transfer Custody, Blocking Exceptions (D6) &amp; Privacy
+            3. Ticket Handover &amp; Privacy
           </h2>
         </div>
 
@@ -143,25 +139,23 @@ export default function TermsAndCompliancePage() {
           <div className="rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] p-4 space-y-1.5">
             <p className="flex items-center gap-1.5 font-semibold text-[#162040]">
               <Scale className="h-4 w-4 text-[#0B7A57]" aria-hidden="true" />
-              <span>Custody Seals at Fulfilled Only</span>
+              <span>When a ticket becomes yours</span>
             </p>
             <p className="text-xs leading-relaxed">
-              Ticket custody shows as <strong>Pending Handover</strong> while an order is Payment
-              Verified (<code className="font-mono">confirmed</code>) and appends to the immutable{" "}
-              <code className="font-mono">ticket_ownership_history</code> ledger strictly upon{" "}
-              <strong>Fulfilled</strong> handover.
+              After you pay, the ticket shows as <strong>Pending Handover</strong>. It becomes yours
+              when the seller completes the handover with your code. If a report is upheld first, the
+              handover is paused until an administrator decides.
             </p>
           </div>
 
           <div className="rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] p-4 space-y-1.5">
             <p className="flex items-center gap-1.5 font-semibold text-[#162040]">
               <Lock className="h-4 w-4 text-[#162040]" aria-hidden="true" />
-              <span>Private Evidence Isolation</span>
+              <span>Private documents</span>
             </p>
             <p className="text-xs leading-relaxed">
-              Seller KYC documents, booking PNRs, raw ticket barcodes, and canonical duplicate hashes
-              are isolated from public discovery APIs and accessible solely to administrators via
-              audited signed paths.
+              Seller documents, PNRs and ticket proofs are never shown publicly. Administrators open
+              them through links that expire.
             </p>
           </div>
         </div>

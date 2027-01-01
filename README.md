@@ -49,14 +49,14 @@ Templates live in the course repository: **[uiu-sad-lab-student-resources/templa
 ## Repository layout
 ```text
 docs/
-├── 01-proposal/       P1 deck, interviews, survey, benchmark
-├── 02-feasibility/    feasibility report, NPV workbook, schedule
+├── 01-proposal/       P1 deck, interviews, survey, benchmark (not added yet)
+├── 02-feasibility/    feasibility report, NPV workbook, schedule (not added yet)
 ├── 03-design/
 │   └── diagrams/      Editable Mermaid (.mmd) sources aligned with SRS v0.2
 ├── 04-ui/             Figma & Stitch links, personas, journey map, usability test, screen exports
 ├── 05-srs/            Software Requirements Specification (SRS.md v0.2) + Lucidchart PNG exports
 ├── 06-testing/        Test cases, UAT, security checklist
-├── 07-final-report/   Final report, deployment/migration/training plan
+├── 07-final-report/   Deployment/migration/training plan (final report not added yet)
 └── presentations/     Slide decks submitted for milestones
 src/                   Next.js (App Router, TypeScript) web app & Supabase SQL migrations/seed
 ```
@@ -75,23 +75,36 @@ npm install
 
 # Create .env.local (never commit secrets!) with:
 # NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-# NEXT_PUBLIC_SUPABASE_ANON_KEY=<publishable-key>
+# NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable-key>
 # SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
 # DATABASE_URL=postgresql://...
 # SSLCOMMERZ_STORE_ID=<sandbox-store-id>
-# SSLCOMMERZ_STORE_PASSWD=<sandbox-store-password>
-# SSLCOMMERZ_IS_SANDBOX=true
-# APP_BASE_URL=http://localhost:3000
+# SSLCOMMERZ_STORE_PASSWORD=<sandbox-store-password>
+# SSLCOMMERZ_MODE=sandbox
+# APP_URL=http://localhost:3000
+# SESSION_SECRET=<32+ random hex characters>
+# ENABLE_PAYMENT_SIMULATOR=true
+# (src/.env.example explains every setting)
 
 npm run dev
 ```
+
+### Checks
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+`npm test` skips the two database suites unless `TEST_DATABASE_URL` names a separate test database. They create and delete rows, so they refuse the live project.
 
 ### Database schema & seed (`src/supabase/`)
 Apply the SQL files in order against Supabase PostgreSQL 17:
 1. `src/supabase/migrations/0001_lastcall_core.sql` — 33 core tables (`app_settings`, auth/KYC, multi-unit catalogue, dual payments, community), CHECK constraints, partial unique indexes, and RLS defense-in-depth
 2. `src/supabase/migrations/0002_views_and_triggers.sql` — 4 `security_invoker` views (`view_seller_analytics`, `view_listing_reviews`, `view_food_savings_leaderboard`, `view_public_catalogue`), JSONB audit triggers, and domain guard triggers
 3. `src/supabase/migrations/0003_storage_buckets.sql` — `public-media` (public) and `private-evidence` (private) storage buckets
-4. `src/supabase/seed.sql` — curated synthetic demo accounts, multi-unit food lots, event & intercity bus tickets, pending review items, Train NID-blocked draft, and community posts
+4. `src/supabase/migrations/0004_community_comment_images.sql` — optional picture on community comments
+5. `src/supabase/seed.sql` — curated synthetic demo accounts, multi-unit food lots, event & intercity bus tickets, pending review items, Train NID-blocked draft, and community posts
 
 ## Definition of Done
 A story is Done only when: acceptance criteria pass (checked by another member) · merged via a reviewed PR · tests pass · runs from a fresh clone · errors handled · Jira updated.

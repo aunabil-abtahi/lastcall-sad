@@ -9,6 +9,8 @@ import { evaluateListingPrice } from "@/lib/pricing";
 import type { DiscountRule, ListingCategory } from "@/lib/types";
 import { reserveOrderSchema } from "@/lib/validators";
 
+const MAX_ACTIVE_HOLDS_PER_BUYER = 5;
+
 /**
  * POST /api/orders/reserve
  * Acquires an atomic exclusive time-bounded hold on 1..N food units or 1 event/bus ticket unit:
@@ -41,14 +43,18 @@ export async function POST(req: NextRequest) {
           currency: string;
           sales_cutoff_at: string;
           listing_status: string;
+          seller_account_status: string;
           now_ts: string;
         }>(
+          // FOR SHARE makes a concurrent withdrawal wait, so it always sees and voids this hold
           `
-          SELECT id, seller_id, category, title, original_price_minor,
-                 sale_price_minor, currency, sales_cutoff_at, listing_status,
-                 NOW()::TEXT AS now_ts
-          FROM public.listings
-          WHERE id = $1
+          SELECT l.id, l.seller_id, l.category, l.title, l.original_price_minor,
+                 l.sale_price_minor, l.currency, l.sales_cutoff_at, l.listing_status,
+                 u.account_status AS seller_account_status, NOW()::TEXT AS now_ts
+          FROM public.listings l
+          JOIN public.users u ON u.id = l.seller_id
+          WHERE l.id = $1
+          FOR SHARE OF l
           `,
           [parsed.listing_id]
         );
@@ -66,7 +72,7 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        if (listing.listing_status !== "published") {
+        if (listing.listing_status !== "published" || listing.seller_account_status !== "active") {
           throw Object.assign(
             new Error("This listing is not currently published for reservation."),
             { httpStatus: 409 }
@@ -79,6 +85,23 @@ export async function POST(req: NextRequest) {
           throw Object.assign(
             new Error("Reservation refused: listing sales cutoff has already passed (FR-LIST-02)."),
             { httpStatus: 409 }
+          );
+        }
+
+        const activeHolds = await client.query<{ count: number }>(
+          `
+          SELECT COUNT(*)::INT AS count
+          FROM public.orders
+          WHERE buyer_id = $1 AND order_status = 'held' AND hold_expires_at > NOW()
+          `,
+          [authRes.auth.user.id]
+        );
+        if ((activeHolds.rows[0]?.count ?? 0) >= MAX_ACTIVE_HOLDS_PER_BUYER) {
+          throw Object.assign(
+            new Error(
+              `You already have ${MAX_ACTIVE_HOLDS_PER_BUYER} unpaid reservations. Pay for one or cancel it first.`
+            ),
+            { httpStatus: 409, code: "TOO_MANY_HOLDS" }
           );
         }
 
@@ -96,8 +119,10 @@ export async function POST(req: NextRequest) {
           id: number;
           fulfilment_deadline_at: string;
         }>(
+          // A unit is only deliverable while its eligibility lasts, so that caps the deadline too
           `
-          SELECT id, fulfilment_deadline_at
+          SELECT id,
+                 LEAST(fulfilment_deadline_at, eligibility_expires_at) AS fulfilment_deadline_at
           FROM public.sale_units
           WHERE listing_id = $1
             AND unit_status = 'available'
@@ -162,7 +187,7 @@ export async function POST(req: NextRequest) {
           )
           VALUES (
             $1, $2, $3, $4, $5, 'held',
-            LEAST(NOW() + ($6::INT * INTERVAL '1 minute'), $7::TIMESTAMPTZ),
+            LEAST(NOW() + ($6::INT * INTERVAL '1 minute'), $7::TIMESTAMPTZ, $8::TIMESTAMPTZ),
             $8::TIMESTAMPTZ
           )
           RETURNING id

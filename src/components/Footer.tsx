@@ -9,7 +9,7 @@ export async function Footer() {
   const stats = await getImpactStats();
 
   return (
-    <footer className="mt-16 bg-[#162040] text-white pb-20 md:pb-0">
+    <footer className="mt-16 bg-[#162040] text-white pb-20 lg:pb-0">
       {/* Live Rescued Stats Strip */}
       <div className="border-b border-white/10">
         <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-6 px-4 py-8 sm:grid-cols-3 sm:px-6 lg:px-8">
@@ -26,15 +26,15 @@ export async function Footer() {
               {formatBDT(stats.totalSavedMinor)} Saved by Buyers
             </p>
             <p className="mt-1 text-xs text-white/70">
-              Verified closing-hour food markdowns &amp; intercity seat transfers
+              On completed food pickups and ticket handovers
             </p>
           </div>
           <div>
             <p className="font-mono text-2xl font-bold tracking-tight text-white tabular-nums">
-              100% Verified Custody
+              Every Ticket Reviewed
             </p>
             <p className="mt-1 text-xs text-white/70">
-              Admin-audited Event &amp; Intercity Bus eligibility before publication
+              An admin checks each event and bus ticket before it goes live
             </p>
           </div>
         </div>
@@ -47,7 +47,7 @@ export async function Footer() {
             <BrandMark size={32} className="ring-1 ring-white/20" />
             <div>
               <p className="font-display text-sm font-semibold text-white">
-                © 2026 LastCall Bangladesh · Time-Sensitive Surplus &amp; Verified Tickets
+                © {new Date().getFullYear()} LastCall Bangladesh · Time-Sensitive Surplus &amp; Verified Tickets
               </p>
               <p className="mt-1 text-xs text-white/65">
                 Verified surplus meals, event passes, and intercity bus seats across Bangladesh
@@ -90,7 +90,7 @@ export async function Footer() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 shrink-0 text-[#34D399]" aria-hidden="true" />
             <span>
-              SSLCOMMERZ Protected Payments · Bangladesh Standard Time (BST · UTC+06:00)
+              Payments by SSLCOMMERZ · All times in Bangladesh Standard Time (BST)
             </span>
           </div>
         </div>

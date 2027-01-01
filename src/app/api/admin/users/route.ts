@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireAdmin, revokeAllUserSessions } from "@/lib/auth";
+import { setAccountStatus } from "@/lib/account-status";
+import { requireAdmin } from "@/lib/auth";
 import { query, withTransaction } from "@/lib/db";
-import { handleApiError } from "@/lib/http";
+import { escapeLikePattern, handleApiError } from "@/lib/http";
 import { adminUserUpdateSchema } from "@/lib/validators";
 
 export async function GET(req: NextRequest) {
@@ -9,6 +10,7 @@ export async function GET(req: NextRequest) {
     const authRes = await requireAdmin(req, { csrf: false });
     if (authRes.response) return authRes.response;
 
+    const search = req.nextUrl.searchParams.get("q")?.trim() || "";
     const roleFilter = req.nextUrl.searchParams.get("role")?.trim() || "";
     const statusFilter = req.nextUrl.searchParams.get("status")?.trim() || "";
     const params: unknown[] = [];
@@ -21,6 +23,14 @@ export async function GET(req: NextRequest) {
     if (statusFilter && ["active", "suspended", "blocked"].includes(statusFilter)) {
       params.push(statusFilter);
       conds.push(`u.account_status = $${params.length}`);
+    }
+
+    if (search) {
+      params.push(`%${escapeLikePattern(search)}%`);
+      const p = `$${params.length}`;
+      conds.push(
+        `(u.full_name ILIKE ${p} OR u.email ILIKE ${p} OR u.phone ILIKE ${p} OR sp.business_name ILIKE ${p})`
+      );
     }
 
     const whereSql = conds.length > 0 ? `WHERE ${conds.join(" AND ")}` : "";
@@ -66,26 +76,13 @@ export async function PATCH(req: NextRequest) {
     }
 
     const updated = await withTransaction(
-      async (client) => {
-        const res = await client.query(
-          `
-          UPDATE public.users
-          SET account_status = $2
-          WHERE id = $1
-          RETURNING id, full_name, email, role, account_status, can_sell_individual
-          `,
-          [parsed.user_id, parsed.account_status]
-        );
-        if (!res.rows[0]) {
-          throw Object.assign(new Error("User not found."), { httpStatus: 404 });
-        }
-
-        if (parsed.account_status !== "active") {
-          await revokeAllUserSessions(parsed.user_id, client);
-        }
-
-        return res.rows[0];
-      },
+      (client) =>
+        setAccountStatus(client, {
+          userId: parsed.user_id,
+          status: parsed.account_status,
+          adminId: authRes.auth.user.id,
+          reason: parsed.reason || null,
+        }),
       { actorId: authRes.auth.user.id }
     );
 

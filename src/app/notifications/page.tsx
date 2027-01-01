@@ -80,7 +80,7 @@ export default function NotificationsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-xs font-semibold tracking-wider text-[#667085] uppercase">
-            In-App Confirmation Notices
+            Updates on your orders and listings
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
             Notifications
@@ -147,7 +147,7 @@ export default function NotificationsPage() {
                         {n.title}
                       </h2>
                       {!n.is_read && (
-                        <span className="rounded-full bg-[#E6484D] px-2 py-0.5 font-mono text-[10px] font-bold text-white uppercase">
+                        <span className="rounded-full bg-[#DC2626] px-2 py-0.5 font-mono text-[10px] font-bold text-white uppercase">
                           Unread
                         </span>
                       )}

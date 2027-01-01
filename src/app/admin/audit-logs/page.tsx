@@ -45,15 +45,12 @@ export default function AdminAuditLogsPage() {
         `/api/admin/audit-logs?${qs.toString()}`
       );
       setLogs(res.logs ?? []);
-      if (res.logs?.length && expandedId === null) {
-        setExpandedId(res.logs[0].id);
-      }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not load PostgreSQL audit logs.");
+      setError(err instanceof ApiError ? err.message : "Could not load the change log.");
     } finally {
       setLoading(false);
     }
-  }, [apiFetch, tableFilter, limit, expandedId]);
+  }, [apiFetch, tableFilter, limit]);
 
   useEffect(() => {
     void loadLogs();
@@ -61,8 +58,8 @@ export default function AdminAuditLogsPage() {
 
   return (
     <AdminShell
-      title="Immutable Database Audit Logs"
-      subtitle="Inspect database trigger-captured JSONB before/after diffs across listings, sale_units, and seller_profiles with attributable actor IDs."
+      title="Change log"
+      subtitle="Every change to a listing, sale unit or seller profile, with the person who made it."
       actions={
         <button
           type="button"
@@ -78,15 +75,16 @@ export default function AdminAuditLogsPage() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E0D6] bg-white p-4">
         <div className="flex flex-wrap items-center gap-2">
           {[
-            { key: "", label: "All Triggered Tables" },
-            { key: "listings", label: "listings" },
-            { key: "sale_units", label: "sale_units" },
-            { key: "seller_profiles", label: "seller_profiles" },
+            { key: "", label: "All" },
+            { key: "listings", label: "Listings" },
+            { key: "sale_units", label: "Sale units" },
+            { key: "seller_profiles", label: "Seller profiles" },
           ].map((t) => (
             <button
               key={t.key || "all"}
               type="button"
               onClick={() => setTableFilter(t.key)}
+              aria-pressed={tableFilter === t.key}
               className={`rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold cursor-pointer ${
                 tableFilter === t.key
                   ? "border-[#162040] bg-[#162040] text-white"
@@ -117,12 +115,12 @@ export default function AdminAuditLogsPage() {
 
       {error && <ErrorBanner message={error} className="mb-5" />}
 
-      {loading ? (
+      {loading && logs.length === 0 ? (
         <div className="h-72 animate-pulse rounded-2xl border border-[#E5E0D6] bg-white" />
       ) : logs.length === 0 ? (
         <EmptyState
-          title="No audit log entries recorded yet"
-          description="Updating listing statuses/prices, unit holds/sales, or Seller KYC profiles automatically writes JSONB diffs via PostgreSQL triggers."
+          title="No changes recorded yet"
+          description="Changes to listings, sale units and seller profiles will appear here."
           icon={<ScrollText className="h-5 w-5" aria-hidden="true" />}
         />
       ) : (
@@ -138,6 +136,7 @@ export default function AdminAuditLogsPage() {
                 <button
                   type="button"
                   onClick={() => setExpandedId(isOpen ? null : log.id)}
+                  aria-expanded={isOpen}
                   className="flex w-full flex-col gap-2 px-5 py-3.5 text-left transition-colors hover:bg-[#FAF8F5] sm:flex-row sm:items-center sm:justify-between cursor-pointer"
                 >
                   <div className="flex flex-wrap items-center gap-2">
@@ -153,7 +152,7 @@ export default function AdminAuditLogsPage() {
                     <span
                       className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold ${
                         log.action === "DELETE"
-                          ? "bg-[#FDECEC] text-[#B9282E]"
+                          ? "bg-[#FDECEC] text-[#B91C1C]"
                           : log.action === "INSERT"
                             ? "bg-[#E9F7F1] text-[#0B7A57]"
                             : "bg-[#FEF6E6] text-[#8A5106]"
@@ -195,15 +194,15 @@ export default function AdminAuditLogsPage() {
                           <thead>
                             <tr className="border-b border-[#E5E0D6] bg-[#F2EFE9] text-[10px] uppercase tracking-wider text-[#667085]">
                               <th className="px-3 py-2">Field</th>
-                              <th className="px-3 py-2">Before (old_data)</th>
-                              <th className="px-3 py-2">After (new_data)</th>
+                              <th className="px-3 py-2">Before</th>
+                              <th className="px-3 py-2">After</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#E5E0D6]">
                             {changedKeys.map((k) => (
                               <tr key={k}>
                                 <td className="px-3 py-2 font-semibold text-[#162040]">{k}</td>
-                                <td className="px-3 py-2 text-[#B9282E]">
+                                <td className="px-3 py-2 text-[#B91C1C]">
                                   {JSON.stringify(log.old_data?.[k] ?? null)}
                                 </td>
                                 <td className="px-3 py-2 font-semibold text-[#0B7A57]">
@@ -219,8 +218,8 @@ export default function AdminAuditLogsPage() {
                     {/* Raw JSONB Side-by-Side */}
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                       <div>
-                        <p className="mb-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#B9282E]">
-                          old_data (JSONB)
+                        <p className="mb-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#B91C1C]">
+                          Full record before
                         </p>
                         <pre className="max-h-56 overflow-auto rounded-xl border border-[#E5E0D6] bg-white p-3 font-mono text-[11px] leading-relaxed text-[#111827]">
                           {JSON.stringify(log.old_data, null, 2)}
@@ -228,7 +227,7 @@ export default function AdminAuditLogsPage() {
                       </div>
                       <div>
                         <p className="mb-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#0B7A57]">
-                          new_data (JSONB)
+                          Full record after
                         </p>
                         <pre className="max-h-56 overflow-auto rounded-xl border border-[#E5E0D6] bg-white p-3 font-mono text-[11px] leading-relaxed text-[#111827]">
                           {JSON.stringify(log.new_data, null, 2)}

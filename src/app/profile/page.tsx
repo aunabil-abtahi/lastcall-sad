@@ -29,6 +29,7 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -66,10 +67,15 @@ export default function ProfilePage() {
     e.preventDefault();
     setError(null);
     setFieldError(null);
+    setPhoneError(null);
     setSaved(false);
 
     if (fullName.trim().length < 2) {
       setFieldError("Full name must be at least 2 characters.");
+      return;
+    }
+    if (phone.trim() && !/^(\+?880|0)1[3-9]\d{8}$/.test(phone.trim())) {
+      setPhoneError("Enter a valid Bangladesh phone number (e.g. 017XXXXXXXX).");
       return;
     }
 
@@ -81,7 +87,8 @@ export default function ProfilePage() {
           full_name: fullName.trim(),
           phone: phone.trim() || null,
           location_id: locationId ? Number(locationId) : null,
-          can_sell_individual: canSellIndividual,
+          // Only buyers see this switch, and the server refuses changes from anyone else
+          can_sell_individual: profile?.role === "buyer" ? canSellIndividual : undefined,
         },
       });
       setProfile(res.user);
@@ -107,7 +114,7 @@ export default function ProfilePage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="font-mono text-xs font-semibold tracking-wider text-[#667085] uppercase">
-            Account Settings &amp; Reseller Access
+            Account settings
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
             Account Profile
@@ -143,13 +150,14 @@ export default function ProfilePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {profile.seller_profile ? (
+            {profile.seller_profile?.verification_status === "approved" ||
+            profile.can_sell_individual ? (
               <Link
                 href="/seller/dashboard"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B7A57] px-4 py-2 text-xs font-semibold text-white hover:bg-[#096446]"
               >
                 <Store className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Seller Studio ({profile.seller_profile.verification_status})</span>
+                <span>Seller Studio</span>
               </Link>
             ) : (
               <Link
@@ -157,7 +165,11 @@ export default function ProfilePage() {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#162040] bg-white px-4 py-2 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9]"
               >
                 <Store className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Apply for Commercial Seller KYC</span>
+                <span>
+                  {profile.seller_profile
+                    ? `Seller Application (${profile.seller_profile.verification_status})`
+                    : "Apply to Sell as a Business"}
+                </span>
               </Link>
             )}
           </div>
@@ -196,6 +208,7 @@ export default function ProfilePage() {
               placeholder="+88017XXXXXXXX"
               className="mt-1.5 w-full rounded-xl border border-[#E5E0D6] bg-white px-3.5 py-2.5 font-mono text-sm text-[#111827] focus:border-[#162040]"
             />
+            <InlineFieldError message={phoneError} />
           </div>
         </div>
 
@@ -231,12 +244,11 @@ export default function ProfilePage() {
               <div>
                 <p className="flex items-center gap-1.5 text-sm font-bold text-[#162040]">
                   <Ticket className="h-4 w-4 text-[#C97A10]" aria-hidden="true" />
-                  <span>Enable Individual Ticket &amp; Bus Resale Access</span>
+                  <span>Let me resell event and bus tickets</span>
                 </p>
                 <p className="mt-1 text-xs text-[#4B5563]">
-                  Allows you to submit owned Event Tickets or Intercity Bus Tickets with private
-                  proof to the Admin Eligibility Review Desk without losing buyer privileges.
-                  Commercial Food Rescue requires separate Seller KYC approval.
+                  You can list tickets you own with proof, and an administrator checks each one. You
+                  can still buy as usual. Selling food needs a separate business application.
                 </p>
               </div>
             </label>
@@ -246,7 +258,7 @@ export default function ProfilePage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E0D6] pt-4">
           <span className="inline-flex items-center gap-1.5 text-xs text-[#0B7A57]">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            Terms v{profile?.terms_version ?? "0.2"} accepted
+            Terms accepted
           </span>
 
           <button

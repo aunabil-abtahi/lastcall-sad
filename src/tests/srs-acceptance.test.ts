@@ -1,44 +1,15 @@
 import crypto from "crypto";
-import fs from "fs";
-import path from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isDatabaseConfigured, query, withTransaction } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
 import { hydratePublicListings } from "@/lib/listings-query";
 import { runMaintenanceSweepInClient } from "@/lib/maintenance";
 import { settlePaymentInTransaction } from "@/lib/payment-simulator";
 import { normalizeCanonicalRef } from "@/lib/validators";
+import { connectTestDatabase } from "./helpers/test-database";
 
-// Load src/.env.local if DATABASE_URL is not already exported in the shell environment
-function hydrateEnvFromDotEnvLocal(): void {
-  if (process.env.DATABASE_URL?.trim()) return;
-  const envPath = path.resolve(process.cwd(), ".env.local");
-  if (!fs.existsSync(envPath)) return;
-  const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq <= 0) continue;
-    const key = trimmed.slice(0, eq).trim();
-    const val = trimmed.slice(eq + 1).trim();
-    if (key === "DATABASE_URL" && val && !val.startsWith("<")) {
-      process.env.DATABASE_URL = val;
-    }
-  }
-}
+const describeTestDb = connectTestDatabase("srs-acceptance.test.ts") ? describe : describe.skip;
 
-hydrateEnvFromDotEnvLocal();
-const hasLiveDb = isDatabaseConfigured();
-
-if (!hasLiveDb) {
-  console.warn(
-    "[srs-acceptance.test.ts] SKIPPED: DATABASE_URL is not configured in environment or src/.env.local. Configure live Supabase PostgreSQL 17 DATABASE_URL to execute live DB acceptance tests."
-  );
-}
-
-const describeLiveDb = hasLiveDb ? describe : describe.skip;
-
-describeLiveDb("SRS v0.2 Live PostgreSQL 17 Acceptance Suite (DATABASE_URL)", () => {
+describeTestDb("SRS v0.2 PostgreSQL 17 Acceptance Suite (TEST_DATABASE_URL)", () => {
   let buyerId = 0;
   let sellerId = 0;
   let adminId = 0;

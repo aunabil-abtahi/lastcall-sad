@@ -80,7 +80,8 @@ export async function initSslcommerzSession(
     success_url: `${callbackBase}?status=success&order_id=${params.orderId}&tran_id=${encodeURIComponent(params.tranId)}`,
     fail_url: `${callbackBase}?status=fail&order_id=${params.orderId}&tran_id=${encodeURIComponent(params.tranId)}`,
     cancel_url: `${callbackBase}?status=cancel&order_id=${params.orderId}&tran_id=${encodeURIComponent(params.tranId)}`,
-    ipn_url: creds.ipnUrl,
+    // ipn=1 tells the callback to answer with JSON instead of redirecting a browser
+    ipn_url: `${creds.ipnUrl}${creds.ipnUrl.includes("?") ? "&" : "?"}ipn=1`,
     shipping_method: "NO",
     num_of_item: "1",
     product_name: params.productName.slice(0, 180),

@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      if (!resolvedReportedUserId) resolvedReportedUserId = lst.seller_id;
+      resolvedReportedUserId = lst.seller_id;
     }
 
     if (parsed.post_id) {
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      if (!resolvedReportedUserId) resolvedReportedUserId = post.author_id;
+      resolvedReportedUserId = post.author_id;
     }
 
     const ins = await query<Report>(

@@ -1,6 +1,6 @@
 # LastCall SAD — Session Handoff (read this first)
 
-Snapshot: 2026-12-27. Pushed to `origin/main` at commit `e12dcf5`.
+Updated: 2027-01-01. The site is live at https://lastcall-sad.vercel.app. A project-wide fix pass was made on 1 January 2027 on top of commit `7ccbab3`; check `git log` and `git status` to see whether it has been committed and deployed.
 Course: UIU CSE 3412 SAD Lab, Fall 2026, Team SAD-APJ (Ahanaf Abtahi, Shawli Sharmin Prionti, Shahriar Alom Joy). Teacher: Rejwan Ahmed.
 The faculty approved reusing the earlier DBMS project (`D:\XAMPP\htdocs\lastcall`, PHP 8.2 / MySQL).
 Deadline: show the updated SRS and website to faculty next week (around 3 Jan 2027).
@@ -23,9 +23,12 @@ Port the old PHP/MySQL project into this faculty-template repo on a Vercel-compa
   - SSLCOMMERZ Sandbox V4 is the main option. The keys came from the old `.env` and are in `src/.env.local`.
   - A built-in Academic Payment Simulator has 5 outcomes: timely success, verified decline (D2), hold expiry, webhook replay, late success then refund review (D3).
 - **Custody:** Ticket ownership transfers only when an order reaches Fulfilled (FR-BUS-03). A Confirmed order shows "Pending Handover".
+- **Handover code:** The buyer's order shows a 6-character code. The seller must enter it to mark the order fulfilled; admins are exempt. It is derived from `SESSION_SECRET`, so no migration was needed.
+- **Uploads:** 4 MB per file, because Vercel refuses bodies over 4.5 MB. Ticket listings need an uploaded proof file.
+- **Demo logins:** The accounts on the login page, admin included, stay there on purpose for the faculty demo.
 - **Wording:** Never use "Escrow". Use "Payment Verified" or "Verified Transfer".
 - **Design system:** "Dhaka Night-Market Editorial x Boarding-Pass Utility".
-  - Colors: `#FAF8F5` alabaster, `#162040` navy, `#E6484D` coral, `#C97A10` ochre, `#0B7A57` emerald.
+  - Colors: `#FAF8F5` alabaster, `#162040` navy, `#C2410C` orange (`#9A3412` dark), `#C97A10` ochre, `#0B7A57` emerald.
   - Fonts: Bricolage Grotesque, Plus Jakarta Sans, JetBrains Mono.
 
 ## Live external assets
@@ -44,22 +47,22 @@ Figma has 4 pages and 57 variables. The 12 key frames are exported to `docs/04-u
 - `docs/04-ui/` has the personas, journey map, prototype links, usability test, and the figma and screens folders.
 - `docs/06-testing/` has test-cases.md (39 cases) and security-checklist.md (OWASP Top 10:2025).
 - `docs/07-final-report/deployment-migration-training-plan.md`.
-- `src/supabase/` has migrations 0001 to 0003 and `seed.sql`. They are applied live: 33 tables, 4 views, 18 triggers, 2 buckets (`public-media`, `private-evidence`).
-- `src/app/`, `src/components/` and `src/lib/` hold 31 pages and 48 API routes.
+- `src/supabase/` has migrations 0001 to 0004 and `seed.sql`. The live database has 33 tables, 4 views, 18 triggers, 2 buckets (`public-media`, `private-evidence`).
+- `src/app/`, `src/components/` and `src/lib/` hold 32 pages and 50 API routes.
 - `src/tests/` has Vitest tests.
 
 ## Verified so far
 - `npm run typecheck` passes with 0 errors.
 - `npm run lint` passes.
-- `npm test` gives 31 passed and 6 skipped. The 6 live-DB tests skip without `DATABASE_URL`.
-- `npm run build` passes (80 routes).
+- `npm test` gives 47 passed and 6 skipped. The 6 database tests run only when `TEST_DATABASE_URL` names a separate test database. They refuse the live project and never read `.env.local`.
+- `npm run build` passes.
 - Browser check at 1280px and 360px: no overflow and no console errors.
 - The Supabase advisors report 0 warnings on LastCall objects.
 
 ## NOT done yet — next steps
-1. Add `DATABASE_URL` (Supabase pooler URI) and `SUPABASE_SERVICE_ROLE_KEY` to `src/.env.local`. Then run `npm test` for the 6 live-DB tests, run `npm run dev`, and do a logged-in click-through. Every flow beyond the logged-out pages is untested against live data.
-2. Deploy to Vercel. The Vercel MCP token returned 403, so import the repo at vercel.com/new with Root Directory = `src` and the vars from `src/.env.example`. Set `APP_URL` and `SSLCOMMERZ_IPN_URL` to the deployed URL.
-3. Run a real logged-in QA pass: reserve, pay with the simulator, fulfil, admin approve, and Train NID blocked.
+1. Create a separate test database, set `TEST_DATABASE_URL` and run the 6 database tests.
+2. In Vercel, set `CRON_SECRET` (daily clean-up) and `ENABLE_PAYMENT_SIMULATOR=true` (simulator for buyers). `src/.env.example` explains every setting.
+3. Run a real logged-in QA pass: reserve, pay with the simulator, fulfil with the buyer's code, admin approve, and Train NID blocked.
 4. Run the 4-person usability pilot and the Supabase restore check (SRS NFR-USE-01 and NFR-REC-02). These are marked pending in the docs.
 5. Add real image URLs for the Event and Bus listings. The seed sets `image_url` to null for some.
 6. Optional polish: only some Figma frames are wired into clickable flows. The SRS and test docs say "pending" for anything not executed. Keep that honest and do not claim live-DB results until they are run.

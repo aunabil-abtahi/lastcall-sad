@@ -50,6 +50,15 @@ export async function POST(
           throw Object.assign(new Error("Listing not found."), { httpStatus: 404 });
         }
 
+        if (listing.listing_status !== "pending_review") {
+          throw Object.assign(
+            new Error(
+              `This listing is ${listing.listing_status.replace("_", " ")}, so there is nothing to review. To take a live ticket off sale, withdraw the listing.`
+            ),
+            { httpStatus: 409, code: "NOT_PENDING_REVIEW" }
+          );
+        }
+
         // FR-LIST-03 & FR-TRANS-03: Block approval for non-live categories (Train NID, Coupon, Voucher)
         if (
           parsed.decision === "approved" &&
@@ -101,12 +110,17 @@ export async function POST(
           const obsLower = parsed.observed_status.toLowerCase();
           if (
             obsLower.includes("prohibited") ||
+            obsLower.includes("not allowed") ||
+            obsLower.includes("does not match") ||
             obsLower.includes("non-transferable") ||
-            obsLower.includes("unknown")
+            obsLower.includes("unknown") ||
+            obsLower.includes("duplicate") ||
+            obsLower.includes("expired") ||
+            obsLower.includes("mismatch")
           ) {
             throw Object.assign(
               new Error(
-                "Cannot approve an entitlement whose issuer policy is prohibited or unknown (FR-VERIFY-01 / FR-TRANS-03)."
+                "Cannot approve a ticket whose observed status is prohibited, unknown, duplicate, expired or mismatched (FR-VERIFY-01 / FR-TRANS-03)."
               ),
               { httpStatus: 400 }
             );
@@ -245,7 +259,7 @@ export async function POST(
 
     const hydrated = await hydratePublicListings([listingId], {
       currentUserId: authRes.auth.user.id,
-      includeDraftDetails: true,
+      fullAccess: true,
     });
 
     return NextResponse.json({ decision: decisionRecord, listing: hydrated[0] });

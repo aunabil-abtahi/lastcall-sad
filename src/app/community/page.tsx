@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -21,9 +21,10 @@ import type {
   CommunityPost,
   CommunityTopic,
   LeaderboardRow,
-  SellerAnalytics,
+  VendorSummary,
 } from "@/lib/types";
-import { formatBDT, formatRelativeTime } from "@/lib/format";
+import { formatBDT, formatRelativeTime, formatSellerRating } from "@/lib/format";
+import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
 import { ApiError, useAuth } from "@/components/AuthProvider";
 import { ReportModal } from "@/components/ReportModal";
 import { topicBadgeStyle } from "@/components/community-utils";
@@ -46,16 +47,18 @@ const TOPICS: { key: CommunityTopic | "all"; label: string }[] = [
 
 export default function CommunityHubPage() {
   const router = useRouter();
-  const { authenticated, apiFetch } = useAuth();
+  const { authenticated, user, apiFetch } = useAuth();
 
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
-  const [vendors, setVendors] = useState<SellerAnalytics[]>([]);
+  const [vendors, setVendors] = useState<VendorSummary[]>([]);
   const [followedIds, setFollowedIds] = useState<Set<number>>(new Set());
 
   const [topic, setTopic] = useState<CommunityTopic | "all">("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const latestRequestRef = useRef(0);
 
   // Composer state
   const [composerOpen, setComposerOpen] = useState(false);
@@ -88,8 +91,8 @@ export default function CommunityHubPage() {
       e.target.value = "";
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setCreateError("Image must be 5 MB or smaller.");
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setCreateError("Image must be 4 MB or smaller.");
       e.target.value = "";
       return;
     }
@@ -103,21 +106,24 @@ export default function CommunityHubPage() {
   const [reportTarget, setReportTarget] = useState<CommunityPost | null>(null);
 
   const loadPosts = useCallback(async () => {
+    // Only the newest request may fill the list, so a slow topic cannot replace the chosen one
+    const requestId = ++latestRequestRef.current;
     setError(null);
     try {
       const qs = topic === "all" ? "" : `?topic=${topic}`;
       const data = await apiFetch<{ posts: CommunityPost[] }>(`/api/community${qs}`);
-      setPosts(data.posts ?? []);
+      if (requestId === latestRequestRef.current) setPosts(data.posts ?? []);
     } catch (err) {
+      if (requestId !== latestRequestRef.current) return;
       setError(err instanceof ApiError ? err.message : "Could not load community discussions.");
     } finally {
-      setLoading(false);
+      if (requestId === latestRequestRef.current) setLoading(false);
     }
   }, [apiFetch, topic]);
 
   const loadSidebar = useCallback(async () => {
     try {
-      const lb = await apiFetch<{ leaderboard: LeaderboardRow[]; vendors: SellerAnalytics[] }>(
+      const lb = await apiFetch<{ leaderboard: LeaderboardRow[]; vendors: VendorSummary[] }>(
         "/api/leaderboard"
       );
       setLeaderboard(lb.leaderboard ?? []);
@@ -182,7 +188,7 @@ export default function CommunityHubPage() {
       setNewContent("");
       clearSelectedImage();
       setComposerOpen(false);
-      setNotice("Discussion published to the Bangladesh Community Hub.");
+      setNotice("Your post is live.");
       await loadPosts();
     } catch (err) {
       setCreateError(err instanceof ApiError ? err.message : "Failed to create post.");
@@ -192,6 +198,7 @@ export default function CommunityHubPage() {
   };
 
   const handleToggleLike = async (post: CommunityPost) => {
+    setActionError(null);
     if (!authenticated) {
       router.push("/login?next=/community");
       return;
@@ -208,12 +215,13 @@ export default function CommunityHubPage() {
             : p
         )
       );
-    } catch {
-      // Ignore transient error
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Could not save your upvote.");
     }
   };
 
   const handleToggleFollow = async (sellerId: number) => {
+    setActionError(null);
     if (!authenticated) {
       router.push("/login?next=/community");
       return;
@@ -231,8 +239,8 @@ export default function CommunityHubPage() {
         await apiFetch("/api/follows", { method: "POST", json: { seller_id: sellerId } });
         setFollowedIds((prev) => new Set(prev).add(sellerId));
       }
-    } catch {
-      // Ignore
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Could not update follow.");
     }
   };
 
@@ -241,14 +249,14 @@ export default function CommunityHubPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-semibold tracking-wider text-[#059669] uppercase">
-            Bangladesh Community Hub
+          <p className="font-mono text-xs font-semibold tracking-wider text-[#0B7A57] uppercase">
+            Community
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#162040]">
-            Bangladesh Community Hub &amp; Rescue Tips
+            Community Tips &amp; Questions
           </h1>
           <p className="mt-1 text-sm text-[#4B5563]">
-            Real pickup tips, verified bus handover reports, event pass notes, and community feedback.
+            Share pickup tips, ticket handover stories and questions.
           </p>
         </div>
 
@@ -261,7 +269,7 @@ export default function CommunityHubPage() {
             }
             setComposerOpen((o) => !o);
           }}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] cursor-pointer"
         >
           {composerOpen ? <X className="h-4 w-4" /> : <PenSquare className="h-4 w-4" />}
           <span>{composerOpen ? "Close Composer" : "Start a Discussion"}</span>
@@ -271,6 +279,7 @@ export default function CommunityHubPage() {
       {notice && (
         <SuccessToast title={notice} onDismiss={() => setNotice(null)} />
       )}
+      {actionError && <ErrorBanner message={actionError} />}
 
       {/* New Post Composer */}
       {composerOpen && (
@@ -340,12 +349,12 @@ export default function CommunityHubPage() {
                 onChange={handleImageChange}
                 className="sr-only"
               />
-              <span className="text-[11px] text-[#667085]">JPEG, PNG, or WebP · Max 5 MB</span>
+              <span className="text-[11px] text-[#667085]">JPEG, PNG, or WebP · Max 4 MB</span>
               {imageFile && (
                 <button
                   type="button"
                   onClick={clearSelectedImage}
-                  className="text-xs font-semibold text-[#B9282E] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#B91C1C] hover:underline cursor-pointer"
                 >
                   Remove photo
                 </button>
@@ -393,6 +402,7 @@ export default function CommunityHubPage() {
             <button
               key={t.key}
               type="button"
+              aria-pressed={active}
               onClick={() => setTopic(t.key)}
               className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                 active
@@ -420,7 +430,9 @@ export default function CommunityHubPage() {
               title="No discussions in this topic yet"
               description="Start the first conversation about surplus pickups, intercity bus counter handovers, or concert passes across Bangladesh."
               actionLabel="Start a Discussion"
-              onAction={() => setComposerOpen(true)}
+              onAction={() =>
+                authenticated ? setComposerOpen(true) : router.push("/login?next=/community")
+              }
             />
           ) : (
             posts.map((post) => {
@@ -439,7 +451,7 @@ export default function CommunityHubPage() {
                       {post.author_role === "seller" && (
                         <span className="inline-flex items-center gap-1 rounded bg-[#E9F7F1] px-1.5 py-0.5 text-[10px] font-semibold text-[#0B7A57]">
                           <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                          Verified Seller
+                          Seller
                         </span>
                       )}
                       {post.author_role === "admin" && (
@@ -511,7 +523,7 @@ export default function CommunityHubPage() {
                       <button
                         type="button"
                         onClick={() => setReportTarget(post)}
-                        className="inline-flex items-center gap-1 text-[#667085] hover:text-[#B9282E] cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[#667085] hover:text-[#B91C1C] cursor-pointer"
                       >
                         <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Report</span>
@@ -548,7 +560,7 @@ export default function CommunityHubPage() {
             <div className="divide-y divide-[#E5E0D6]">
               {leaderboard.length === 0 ? (
                 <p className="p-4 text-xs text-[#667085]">
-                  Complete a Fulfilled food rescue to appear on the verified Bangladesh savings board.
+                  Nobody yet. Collect a food order to appear here.
                 </p>
               ) : (
                 leaderboard.slice(0, 5).map((row) => (
@@ -587,7 +599,7 @@ export default function CommunityHubPage() {
             <div className="rounded-2xl border border-[#E5E0D6] bg-white p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-sm font-bold text-[#162040]">
-                  Top Verified Vendors
+                  Top Sellers
                 </h2>
                 <span className="text-[11px] font-medium text-[#0B7A57]">KYC Verified</span>
               </div>
@@ -602,14 +614,17 @@ export default function CommunityHubPage() {
                     >
                       <div className="min-w-0">
                         <p className="truncate text-xs font-semibold text-[#162040]">
-                          {v.business_name || v.seller_name}
+                          {v.business_name}
                         </p>
                         <p className="mt-0.5 flex items-center gap-1 font-mono text-[11px] text-[#667085] tabular-nums">
                           <Star className="h-3 w-3 fill-[#C97A10] text-[#C97A10]" aria-hidden="true" />
-                          <span>{Number(v.average_rating || 5).toFixed(1)}</span>
+                          <span>
+                            {formatSellerRating(v.average_rating, v.review_count) ?? "No ratings yet"}
+                          </span>
                           <span>· {v.total_units_sold} sold</span>
                         </p>
                       </div>
+                      {user?.id !== v.seller_id && (
                       <button
                         type="button"
                         onClick={() => handleToggleFollow(v.seller_id)}
@@ -625,6 +640,7 @@ export default function CommunityHubPage() {
                         />
                         <span>{isFollowing ? "Following" : "Follow"}</span>
                       </button>
+                      )}
                     </div>
                   );
                 })}

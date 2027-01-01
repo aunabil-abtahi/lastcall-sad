@@ -25,7 +25,8 @@ import {
   SuccessToast,
 } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
-import { formatBDT, formatDhakaTime } from "@/lib/format";
+import { useConfirm } from "@/components/useConfirm";
+import { formatBDT, formatDhakaTime, formatOrderRef, formatSellerRating } from "@/lib/format";
 import type { Listing, ListingStatus, Order, Review, SellerAnalytics } from "@/lib/types";
 import { SellerShell } from "../_components/SellerShell";
 
@@ -38,10 +39,10 @@ interface SellerDashboardPayload {
 }
 
 const STATUS_TABS: { key: "all" | ListingStatus; label: string }[] = [
-  { key: "all", label: "All Submissions" },
+  { key: "all", label: "All" },
   { key: "published", label: "Live" },
-  { key: "pending_review", label: "Pending Review" },
-  { key: "draft", label: "Draft-Only" },
+  { key: "pending_review", label: "Waiting for review" },
+  { key: "draft", label: "Drafts" },
   { key: "rejected", label: "Rejected" },
   { key: "expired", label: "Expired" },
   { key: "withdrawn", label: "Withdrawn" },
@@ -54,7 +55,8 @@ export default function SellerDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | ListingStatus>("all");
   const [withdrawingId, setWithdrawingId] = useState<number | null>(null);
-  const [confirmWithdrawId, setConfirmWithdrawId] = useState<number | null>(null);
+  const [publishingId, setPublishingId] = useState<number | null>(null);
+  const { confirm, confirmDialog } = useConfirm();
   const [toast, setToast] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
@@ -69,7 +71,7 @@ export default function SellerDashboardPage() {
       setError(
         err instanceof ApiError
           ? err.message
-          : "Unable to load Seller BI Dashboard metrics."
+          : "Could not load your dashboard."
       );
     } finally {
       setLoading(false);
@@ -80,7 +82,34 @@ export default function SellerDashboardPage() {
     void loadDashboard();
   }, [loadDashboard]);
 
-  const handleWithdraw = async (listingId: number) => {
+  const handlePublish = async (listing: Listing) => {
+    setPublishingId(listing.id);
+    setError(null);
+    setToast(null);
+    try {
+      await apiFetch(`/api/listings/${listing.id}`, {
+        method: "PATCH",
+        json: { listing_status: "published" },
+      });
+      setToast(`${listing.title} is now live.`);
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not publish this listing.");
+    } finally {
+      setPublishingId(null);
+    }
+  };
+
+  const handleWithdraw = async (listing: Listing) => {
+    const listingId = listing.id;
+    const accepted = await confirm({
+      title: `Withdraw ${listing.title}?`,
+      message:
+        "Unsold items come off sale and unpaid holds are cancelled. Orders already paid for still need to be handed over. You cannot put this listing back on sale.",
+      confirmLabel: "Withdraw listing",
+      danger: true,
+    });
+    if (!accepted) return;
     setWithdrawingId(listingId);
     setError(null);
     setToast(null);
@@ -88,10 +117,7 @@ export default function SellerDashboardPage() {
       await apiFetch(`/api/listings/${listingId}`, {
         method: "DELETE",
       });
-      setConfirmWithdrawId(null);
-      setToast(
-        `Listing #${listingId} withdrawn. Unsold stock marked Unavailable and unpaid holds voided.`
-      );
+      setToast(`${listing.title} has been withdrawn.`);
       await loadDashboard();
     } catch (err) {
       setError(
@@ -114,7 +140,7 @@ export default function SellerDashboardPage() {
   }, [listings, statusFilter]);
 
   const fulfilmentRate = useMemo(() => {
-    if (!analytics || analytics.paid_orders <= 0) return "100.0%";
+    if (!analytics || analytics.paid_orders <= 0) return "—";
     return `${((analytics.fulfilled_orders / analytics.paid_orders) * 100).toFixed(1)}%`;
   }, [analytics]);
 
@@ -125,8 +151,8 @@ export default function SellerDashboardPage() {
 
   return (
     <SellerShell
-      title="Seller Dashboard & BI Analytics"
-      subtitle="Monitor time-sensitive surplus food rescue performance, verified event & bus ticket sales, and live submissions (view_seller_analytics)."
+      title="Seller dashboard"
+      subtitle="Your listings, orders and sales at a glance."
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -147,9 +173,10 @@ export default function SellerDashboardPage() {
         </div>
       }
     >
+      {confirmDialog}
       {error && (
         <ErrorBanner
-          title="Seller Analytics Error"
+          title="Something went wrong"
           message={error}
           onRetry={() => void loadDashboard()}
           className="mb-6"
@@ -157,7 +184,7 @@ export default function SellerDashboardPage() {
       )}
       {toast && (
         <SuccessToast
-          title="Listing Updated"
+          title="Listing updated"
           message={toast}
           onDismiss={() => setToast(null)}
           className="mb-6"
@@ -185,14 +212,14 @@ export default function SellerDashboardPage() {
             </span>
           </div>
           <p className="mt-1.5 text-xs text-[#667085]">
-            Live reservable before BST cutoff
+            On sale right now
           </p>
         </div>
 
         <div className="rounded-2xl border border-[#E5E0D6] bg-white p-5">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#667085]">
-              Units Rescued
+              Units sold
             </span>
             <TrendingUp className="h-4 w-4 text-[#0B7A57]" aria-hidden="true" />
           </div>
@@ -205,14 +232,14 @@ export default function SellerDashboardPage() {
             </span>
           </div>
           <p className="mt-1.5 text-xs text-[#667085]">
-            Zero food waste &amp; verified seat transfers
+            Food portions and tickets
           </p>
         </div>
 
         <div className="rounded-2xl border border-[#E5E0D6] bg-white p-5">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#667085]">
-              Revenue Recovered
+              Revenue
             </span>
             <Wallet className="h-4 w-4 text-[#162040]" aria-hidden="true" />
           </div>
@@ -222,14 +249,14 @@ export default function SellerDashboardPage() {
             </p>
           </div>
           <p className="mt-1.5 font-mono text-xs text-[#0B7A57] tabular-nums">
-            {formatBDT(analytics?.fulfilled_revenue_minor ?? 0)} fulfilled handover
+            {formatBDT(analytics?.fulfilled_revenue_minor ?? 0)} from completed orders
           </p>
         </div>
 
         <div className="rounded-2xl border border-[#E5E0D6] bg-white p-5">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#667085]">
-              Fulfilment &amp; Rating
+              Completed &amp; rating
             </span>
             <CheckCircle2 className="h-4 w-4 text-[#C97A10]" aria-hidden="true" />
           </div>
@@ -239,14 +266,18 @@ export default function SellerDashboardPage() {
             </p>
             <span className="inline-flex items-center gap-1 font-mono text-sm font-bold text-[#162040] tabular-nums">
               <Star className="h-4 w-4 fill-[#C97A10] text-[#C97A10]" aria-hidden="true" />
-              {Number(analytics?.average_rating ?? 0).toFixed(1)}
-              <span className="text-xs font-normal text-[#667085]">
-                ({analytics?.review_count ?? 0})
-              </span>
+              {formatSellerRating(analytics?.average_rating, analytics?.review_count) ?? (
+                <span className="text-xs font-normal text-[#667085]">No ratings yet</span>
+              )}
+              {Number(analytics?.review_count ?? 0) > 0 && (
+                <span className="text-xs font-normal text-[#667085]">
+                  ({analytics?.review_count})
+                </span>
+              )}
             </span>
           </div>
           <p className="mt-1.5 text-xs text-[#667085]">
-            {analytics?.fulfilled_orders ?? 0} / {analytics?.paid_orders ?? 0} handovers verified ·{" "}
+            {analytics?.fulfilled_orders ?? 0} / {analytics?.paid_orders ?? 0} paid orders handed over ·{" "}
             {analytics?.follower_count ?? 0} followers
           </p>
         </div>
@@ -263,8 +294,8 @@ export default function SellerDashboardPage() {
               <PlusCircle className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-sm font-bold text-[#162040]">Listing Studio</p>
-              <p className="text-xs text-[#667085]">Food, Event, Bus &amp; Drafts</p>
+              <p className="text-sm font-bold text-[#162040]">New listing</p>
+              <p className="text-xs text-[#667085]">Food, event or bus ticket</p>
             </div>
           </div>
           <ArrowRight className="h-4 w-4 text-[#667085] transition-transform group-hover:translate-x-0.5 group-hover:text-[#162040]" aria-hidden="true" />
@@ -280,9 +311,9 @@ export default function SellerDashboardPage() {
             </span>
             <div>
               <p className="text-sm font-bold text-[#162040]">
-                Order Fulfilment
+                Orders to hand over
                 {pendingActionOrders.length > 0 && (
-                  <span className="ml-2 inline-flex rounded-full bg-[#E6484D] px-2 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
+                  <span className="ml-2 inline-flex rounded-full bg-[#DC2626] px-2 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
                     {pendingActionOrders.length}
                   </span>
                 )}
@@ -305,7 +336,7 @@ export default function SellerDashboardPage() {
               <p className="text-sm font-bold text-[#162040]">Create Event</p>
               <p className="text-xs text-[#667085]">
                 {user?.seller_profile?.seller_type === "event_organizer" || user?.role === "admin"
-                  ? "Issue Dhaka event schedule"
+                  ? "Add an upcoming event"
                   : "Event organizers only"}
               </p>
             </div>
@@ -322,9 +353,9 @@ export default function SellerDashboardPage() {
               <Star className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-sm font-bold text-[#162040]">Verified Reviews</p>
+              <p className="text-sm font-bold text-[#162040]">Buyer reviews</p>
               <p className="text-xs text-[#667085]">
-                {analytics?.review_count ?? 0} post-fulfilment ratings
+                {analytics?.review_count ?? 0} so far
               </p>
             </div>
           </div>
@@ -337,11 +368,10 @@ export default function SellerDashboardPage() {
         <div className="flex flex-col gap-3 border-b border-[#E5E0D6] p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-display text-lg font-bold text-[#162040]">
-              My Listings &amp; Submissions
+              My listings
             </h2>
             <p className="text-xs text-[#667085]">
-              Manage live multi-unit food lots, pending Event/Bus eligibility reviews, and Draft-Only
-              records.
+              Publish drafts, check review results, or take a listing off sale.
             </p>
           </div>
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
@@ -356,6 +386,7 @@ export default function SellerDashboardPage() {
                   key={tab.key}
                   type="button"
                   onClick={() => setStatusFilter(tab.key)}
+                  aria-pressed={active}
                   className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     active
                       ? "border-[#162040] bg-[#162040] text-white"
@@ -369,7 +400,7 @@ export default function SellerDashboardPage() {
           </div>
         </div>
 
-        {loading ? (
+        {loading && !data ? (
           <div className="space-y-3 p-5 animate-pulse">
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className="h-14 rounded-lg bg-[#F2EFE9]" />
@@ -379,8 +410,8 @@ export default function SellerDashboardPage() {
           <div className="p-6">
             <EmptyState
               title="No listings match this filter"
-              description="Publish a multi-unit surplus food lot, submit an Event or Intercity Bus ticket for Admin review, or save a Train NID Draft-Only demonstration record."
-              actionLabel="Open Listing Studio"
+              description="Try another filter, or add a new listing."
+              actionLabel="New listing"
               actionHref="/seller/listings/new"
             />
           </div>
@@ -404,17 +435,30 @@ export default function SellerDashboardPage() {
                     listing.listing_status === "published" ||
                     listing.listing_status === "pending_review" ||
                     listing.listing_status === "draft";
+                  const canPublish =
+                    listing.category === "food" &&
+                    listing.listing_status === "draft" &&
+                    new Date(listing.sales_cutoff_at).getTime() > Date.now();
                   return (
                     <tr key={listing.id} className="hover:bg-[#FAF8F5]/80">
                       <td className="px-5 py-3.5">
                         <div className="max-w-xs">
-                          <p className="font-semibold text-[#162040] truncate">
+                          <p
+                            className="font-semibold text-[#162040] truncate"
+                            title={listing.title}
+                          >
                             {listing.title}
                           </p>
                           <p className="mt-0.5 text-xs text-[#667085] truncate">
                             <span className="font-mono">#{listing.id}</span> · {listing.area},{" "}
                             {listing.city}
                           </p>
+                          {listing.listing_status === "rejected" &&
+                            listing.latest_eligibility?.reason && (
+                              <p className="mt-1 text-xs text-[#B91C1C]">
+                                Reason: {listing.latest_eligibility.reason}
+                              </p>
+                            )}
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
@@ -432,8 +476,8 @@ export default function SellerDashboardPage() {
                       </td>
                       <td className="px-4 py-3.5 font-mono text-xs tabular-nums text-[#162040]">
                         {listing.total_units > 0
-                          ? `${listing.available_units} / ${listing.total_units} avail`
-                          : "Draft only"}
+                          ? `${listing.available_units} of ${listing.total_units} left`
+                          : "—"}
                       </td>
                       <td className="px-4 py-3.5 font-mono text-xs tabular-nums">
                         <span className="font-bold text-[#0B7A57]">
@@ -469,34 +513,28 @@ export default function SellerDashboardPage() {
                               <ExternalLink className="h-3 w-3" aria-hidden="true" />
                             </Link>
                           )}
-                          {canWithdraw && confirmWithdrawId !== listing.id && (
+                          {canPublish && (
                             <button
                               type="button"
-                              onClick={() => setConfirmWithdrawId(listing.id)}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#E6484D]/35 bg-[#FDECEC] px-2.5 py-1 text-xs font-semibold text-[#B9282E] hover:bg-[#FAD6D6] cursor-pointer"
+                              disabled={publishingId === listing.id}
+                              onClick={() => void handlePublish(listing)}
+                              className="inline-flex items-center rounded-md bg-[#0B7A57] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#096347] disabled:opacity-60 cursor-pointer"
                             >
-                              <Trash2 className="h-3 w-3" aria-hidden="true" />
-                              <span>Withdraw</span>
+                              {publishingId === listing.id ? "Publishing..." : "Publish"}
                             </button>
                           )}
-                          {confirmWithdrawId === listing.id && (
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={withdrawingId === listing.id}
-                                onClick={() => void handleWithdraw(listing.id)}
-                                className="rounded-md bg-[#E6484D] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#C8373C] disabled:opacity-60 cursor-pointer"
-                              >
-                                {withdrawingId === listing.id ? "Withdrawing..." : "Confirm"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmWithdrawId(null)}
-                                className="rounded-md border border-[#E5E0D6] bg-white px-2 py-1 text-xs font-medium text-[#4B5563] cursor-pointer"
-                              >
-                                Cancel
-                              </button>
-                            </div>
+                          {canWithdraw && (
+                            <button
+                              type="button"
+                              disabled={withdrawingId === listing.id}
+                              onClick={() => void handleWithdraw(listing)}
+                              className="inline-flex items-center gap-1 rounded-md border border-[#DC2626]/35 bg-[#FDECEC] px-2.5 py-1 text-xs font-semibold text-[#B91C1C] hover:bg-[#FAD6D6] disabled:opacity-60 cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" aria-hidden="true" />
+                              <span>
+                                {withdrawingId === listing.id ? "Withdrawing..." : "Withdraw"}
+                              </span>
+                            </button>
                           )}
                         </div>
                       </td>
@@ -515,17 +553,17 @@ export default function SellerDashboardPage() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-lg font-bold text-[#162040]">
-                Recent Incoming Orders
+                Recent orders
               </h2>
               <p className="text-xs text-[#667085]">
-                Fulfil payment-verified food pickups and ticket handovers before their deadlines.
+                Hand over paid orders before their deadlines.
               </p>
             </div>
             <Link
               href="/seller/sales"
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#162040] hover:underline"
             >
-              <span>Open Fulfilment Desk</span>
+              <span>See all orders</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
@@ -538,7 +576,7 @@ export default function SellerDashboardPage() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-xs font-bold text-[#162040]">
-                      #ORD-{order.id}
+                      {formatOrderRef(order.id)}
                     </span>
                     <StatusBadge status={order.order_status} />
                     {order.has_blocking_exception && (

@@ -142,6 +142,19 @@ export function evaluatePaymentTransition(
   };
 }
 
+/**
+ * A callback is a replay once its attempt has been processed, with one exception: money that
+ * verifiably arrived after the attempt was closed by hold expiry or a decline is new
+ * information and must reach Refund Review (FR-PAY-08 / D3).
+ */
+export function isSettlementReplay(
+  attempt: Pick<PaymentAttempt, "application_disposition" | "attempt_status">,
+  outcome: "succeeded" | "failed" | "expired"
+): boolean {
+  if (attempt.application_disposition === "pending") return false;
+  return !(outcome === "succeeded" && attempt.attempt_status !== "succeeded");
+}
+
 export interface SettlementInput {
   orderId: number;
   provider: PaymentProvider;
@@ -174,7 +187,10 @@ export async function settlePaymentInTransaction(
   client: PoolClient,
   input: SettlementInput
 ): Promise<SettlementResult> {
-  // 1. Check idempotency / replay first (FR-PAY-04)
+  // 1. Lock the order before the attempt: the maintenance sweep locks in the same sequence,
+  // so a callback landing exactly at hold expiry cannot deadlock with it.
+  await client.query(`SELECT id FROM public.orders WHERE id = $1 FOR UPDATE`, [input.orderId]);
+
   const existingAttemptRes = await client.query<PaymentAttempt>(
     `
     SELECT *
@@ -187,10 +203,15 @@ export async function settlePaymentInTransaction(
   );
 
   const existingAttempt = existingAttemptRes.rows[0];
-  if (
-    existingAttempt &&
-    existingAttempt.application_disposition !== "pending"
-  ) {
+  if (existingAttempt && existingAttempt.order_id !== input.orderId) {
+    throw Object.assign(new Error("This payment reference belongs to a different order."), {
+      httpStatus: 409,
+      code: "PAYMENT_ORDER_MISMATCH",
+    });
+  }
+
+  // 2. Replay check (FR-PAY-04)
+  if (existingAttempt && isSettlementReplay(existingAttempt, input.outcome)) {
     const ordRes = await client.query<{ order_status: OrderStatus }>(
       `SELECT order_status FROM public.orders WHERE id = $1`,
       [existingAttempt.order_id]
@@ -205,7 +226,7 @@ export async function settlePaymentInTransaction(
     };
   }
 
-  // 2. Lock order row (FOR UPDATE)
+  // 3. Load the locked order
   const orderRes = await client.query<{
     id: number;
     buyer_id: number;
@@ -397,7 +418,9 @@ export async function settlePaymentInTransaction(
         ? "late_payment_refund_review"
         : decision.nextOrderStatus === "declined"
           ? "payment_declined"
-          : "hold_expired";
+          : input.outcome === "failed"
+            ? "late_decline_recorded"
+            : "hold_expired";
 
   await client.query(
     `
@@ -409,7 +432,7 @@ export async function settlePaymentInTransaction(
     [
       order.id,
       input.actorId ?? null,
-      input.provider === "sslcommerz_sandbox" ? "payment_provider" : "payment_provider",
+      "payment_provider",
       order.order_status,
       decision.nextOrderStatus,
       eventType,
@@ -447,15 +470,15 @@ export async function settlePaymentInTransaction(
         order.buyer_id,
         order.id,
         "Late Payment Routed to Refund Review",
-        `A verified payment for Order #${order.id} could not be applied and has been queued for manual Refund Review (D3).`,
+        `A verified payment for Order #${order.id} could not be applied and has been queued for manual Refund Review.`,
       ]
     );
   } else if (decision.disposition === "applied") {
     // FR-NOTIFY-01: Confirmation notification to buyer
     const handoverText =
       order.listing_category === "food"
-        ? "Present your order code at pickup before the deadline."
-        : "Your pass is in your Digital Ticket Wallet; ownership transfer seals upon completed handover.";
+        ? "Show your pickup code at the counter before the deadline."
+        : "Your pass is in your Ticket Wallet. Give the seller your handover code to complete the transfer.";
 
     await client.query(
       `

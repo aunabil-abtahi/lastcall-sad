@@ -25,6 +25,7 @@ import {
 } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDhakaDateTime } from "@/lib/format";
+import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
 import type { SellerProfile, SellerType } from "@/lib/types";
 
 interface SellerApplyResponse {
@@ -41,29 +42,29 @@ const SELLER_TYPE_CARDS: {
   {
     value: "food_business",
     title: "Commercial Food Business",
-    desc: "Restaurants, bakeries, cafés, and caterers publishing multi-unit surplus food lots with dynamic time-decay pricing.",
+    desc: "Restaurants, bakeries, cafés and caterers selling surplus food at prices that drop before closing.",
     requirements: "Trade License / BSTI / Restaurant Business Registration",
     Icon: UtensilsCrossed,
   },
   {
     value: "event_organizer",
     title: "Event Organizer",
-    desc: "Verified concert, festival, sports, and conference organizers issuing structured Dhaka events and serialized tickets.",
+    desc: "Concert, festival, sports and conference organizers selling tickets to their own events.",
     requirements: "Organization Trade License / Venue Authorization Letter",
     Icon: Ticket,
   },
   {
     value: "bus_operator",
     title: "Intercity Bus Operator Desk",
-    desc: "Authorized intercity coach counters (Green Line, Hanif, Shyamoli, Desh Travels) managing counter-transferable bus seats.",
+    desc: "Intercity coach counters selling seats that can be moved to another passenger's name.",
     requirements: "BRTA / Operator Counter Authorization & Trade License",
     Icon: Bus,
   },
   {
     value: "individual_ticket_seller",
-    title: "Verified Individual Reseller",
-    desc: "KYC-verified individual ticket holder reselling unused Event or Intercity Bus tickets via Admin Eligibility Review.",
-    requirements: "Synthetic NID / Student ID Proof (sealed in private-evidence)",
+    title: "Individual Reseller",
+    desc: "People reselling their own unused event or bus tickets. An administrator checks each ticket.",
+    requirements: "NID or student ID (use sample documents only, this is a demo)",
     Icon: UserCheck,
   },
 ];
@@ -75,7 +76,7 @@ export default function SellerApplyPage() {
   const [loadingProfile, setLoadingProfile] = useState<boolean>(true);
   const [sellerType, setSellerType] = useState<SellerType>("food_business");
   const [businessName, setBusinessName] = useState<string>("");
-  const [docReference, setDocReference] = useState<string>("");
+
   const [docFile, setDocFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
 
@@ -99,7 +100,7 @@ export default function SellerApplyPage() {
       if (data.profile) {
         setSellerType(data.profile.seller_type);
         setBusinessName(data.profile.business_name ?? "");
-        setDocReference(data.profile.verification_document_path ?? "");
+
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -129,7 +130,7 @@ export default function SellerApplyPage() {
       });
       await refresh();
       setSuccessMsg(
-        "Individual Ticket Reseller access activated. You can now submit owned Event & Intercity Bus tickets for Admin Eligibility Review."
+        "You can now list event and bus tickets you own. An administrator checks each one before it goes on sale."
       );
     } catch (err) {
       setErrorMsg(
@@ -157,15 +158,12 @@ export default function SellerApplyPage() {
       setDocFile(null);
       return;
     }
-    if (selected.size > 10 * 1024 * 1024) {
-      setFileError("Verification document must be 10 MB or smaller.");
+    if (selected.size > MAX_UPLOAD_BYTES) {
+      setFileError("The document must be 4 MB or smaller.");
       setDocFile(null);
       return;
     }
     setDocFile(selected);
-    if (!docReference.trim()) {
-      setDocReference(`kyc/${selected.name}`);
-    }
   };
 
   const handleSubmitKyc = async (e: React.FormEvent) => {
@@ -177,14 +175,12 @@ export default function SellerApplyPage() {
       setErrorMsg("Please enter a valid business, organization, or seller display name.");
       return;
     }
-    if (!docFile && docReference.trim().length < 3) {
-      setErrorMsg(
-        "Please attach a Trade License / NID verification file or enter a synthetic document reference."
-      );
-      return;
-    }
     if (fileError) {
       setErrorMsg(fileError);
+      return;
+    }
+    if (!docFile && !profile?.verification_document_path) {
+      setErrorMsg("Please attach your trade license, permit or NID document.");
       return;
     }
 
@@ -195,9 +191,7 @@ export default function SellerApplyPage() {
         const formData = new FormData();
         formData.append("seller_type", sellerType);
         formData.append("business_name", businessName.trim());
-        if (docReference.trim()) {
-          formData.append("verification_document_path", docReference.trim());
-        }
+
         formData.append("verification_document", docFile);
         res = await apiFetch<SellerApplyResponse>("/api/seller/apply", {
           method: "POST",
@@ -209,7 +203,6 @@ export default function SellerApplyPage() {
           json: {
             seller_type: sellerType,
             business_name: businessName.trim(),
-            verification_document_path: docReference.trim(),
           },
         });
       }
@@ -217,7 +210,7 @@ export default function SellerApplyPage() {
       setProfile(res.profile);
       await refresh();
       setSuccessMsg(
-        "Seller KYC application submitted and queued for Administrator review."
+        "Application sent. An administrator will review it."
       );
     } catch (err) {
       setErrorMsg(
@@ -253,8 +246,7 @@ export default function SellerApplyPage() {
             Sign in to Apply as a LastCall Seller
           </h1>
           <p className="mt-2 text-sm text-[#4B5563]">
-            Create or sign in to a buyer account first. Public registration never self-grants
-            commercial seller or administrator roles.
+            You need an account first. Then you can apply to sell.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
@@ -264,7 +256,7 @@ export default function SellerApplyPage() {
               Sign In
             </Link>
             <Link
-              href="/register"
+              href="/register?next=/seller-apply"
               className="rounded-lg border border-[#E5E0D6] bg-white px-5 py-2.5 text-sm font-semibold text-[#162040] hover:bg-[#F2EFE9]"
             >
               Create Account
@@ -284,11 +276,11 @@ export default function SellerApplyPage() {
             SELLER ONBOARDING &amp; KYC
           </p>
           <h1 className="mt-1 font-display text-2xl font-bold text-[#162040] sm:text-3xl">
-            Become a Verified LastCall Seller
+            Sell on LastCall
           </h1>
           <p className="mt-1 text-sm text-[#4B5563]">
-            Activate individual ticket reselling immediately, or apply for commercial business KYC
-            to rescue time-sensitive surplus food lots and organize events.
+            Resell your own tickets right away, or apply as a business to sell food, event tickets
+            or bus seats.
           </p>
         </div>
         {(user.can_sell_individual ||
@@ -306,14 +298,14 @@ export default function SellerApplyPage() {
 
       {errorMsg && (
         <ErrorBanner
-          title="KYC Request Issue"
+          title="Something needs fixing"
           message={errorMsg}
           className="mt-6"
         />
       )}
       {successMsg && (
         <SuccessToast
-          title="Seller Onboarding Updated"
+          title="Saved"
           message={successMsg}
           onDismiss={() => setSuccessMsg(null)}
           className="mt-6"
@@ -328,7 +320,7 @@ export default function SellerApplyPage() {
             profile.verification_status === "approved"
               ? "border-[#0B7A57]/35 bg-[#E9F7F1]"
               : profile.verification_status === "rejected"
-                ? "border-[#E6484D]/45 bg-[#FDECEC]"
+                ? "border-[#DC2626]/45 bg-[#FDECEC]"
                 : "border-[#C97A10]/40 bg-[#FEF6E6]"
           }`}
         >
@@ -359,7 +351,7 @@ export default function SellerApplyPage() {
                 )}
               </p>
               {profile.verification_status === "rejected" && profile.rejection_reason && (
-                <div className="mt-2 rounded-lg border border-[#E6484D]/35 bg-white/80 px-3.5 py-2.5 text-sm text-[#B9282E]">
+                <div className="mt-2 rounded-lg border border-[#DC2626]/35 bg-white/80 px-3.5 py-2.5 text-sm text-[#B91C1C]">
                   <strong>Admin Rejection Reason:</strong> {profile.rejection_reason}
                   <span className="block mt-1 text-xs text-[#4B5563]">
                     Update your business details or proof below and resubmit for review.
@@ -368,8 +360,7 @@ export default function SellerApplyPage() {
               )}
               {profile.verification_status === "pending" && (
                 <p className="pt-1 text-xs text-[#713F12]">
-                  Your documents are sealed in the private-evidence vault awaiting administrator
-                  approval. You may still update your application below if needed.
+                  An administrator will review your application. You can still update it below.
                 </p>
               )}
             </div>
@@ -401,9 +392,8 @@ export default function SellerApplyPage() {
                 Individual Ticket Reseller Access
               </h2>
               <p className="mt-1 text-sm text-[#4B5563]">
-                Have an unused concert pass or intercity bus ticket? Activate individual selling
-                immediately while retaining full buyer privileges. Every Event &amp; Bus ticket
-                still passes Admin Eligibility Review before publication.
+                Have a concert or bus ticket you cannot use? Turn on reselling and keep buying as
+                usual. An administrator checks each ticket before it goes on sale.
               </p>
             </div>
           </div>
@@ -432,6 +422,7 @@ export default function SellerApplyPage() {
       </section>
 
       {/* Path B: Commercial Seller KYC Application Form */}
+      {profile?.verification_status !== "approved" && (
       <form
         onSubmit={handleSubmitKyc}
         className="mt-6 rounded-2xl border border-[#E5E0D6] bg-white p-6"
@@ -439,14 +430,14 @@ export default function SellerApplyPage() {
         <div className="flex items-start justify-between gap-4 border-b border-[#E5E0D6] pb-4">
           <div>
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#0B7A57]">
-              COMMERCIAL &amp; VERIFIED KYC
+              BUSINESS SELLERS
             </p>
             <h2 className="mt-0.5 font-display text-xl font-bold text-[#162040]">
-              Seller KYC Verification Application
+              Business Seller Application
             </h2>
             <p className="mt-1 text-sm text-[#4B5563]">
-              Choose your commercial category and attach Trade License, Operator Permit, or NID
-              verification proof. Documents are stored securely in our private evidence vault.
+              Choose what you sell and attach a document that proves it. Only administrators can
+              open your document.
             </p>
           </div>
           <Building2 className="hidden h-7 w-7 shrink-0 text-[#667085] sm:block" aria-hidden="true" />
@@ -464,6 +455,7 @@ export default function SellerApplyPage() {
                 <button
                   key={value}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => setSellerType(value)}
                   className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all cursor-pointer ${
                     selected
@@ -504,7 +496,7 @@ export default function SellerApplyPage() {
         </fieldset>
 
         {/* Business Details & Private Evidence Proof */}
-        <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div className="mt-6">
           <div>
             <label
               htmlFor="kyc-business-name"
@@ -527,32 +519,12 @@ export default function SellerApplyPage() {
                     ? "e.g., Dhaka Live Concerts Ltd."
                     : sellerType === "bus_operator"
                       ? "e.g., Green Line Arambagh Counter Desk"
-                      : "e.g., Rafiqul Islam — Verified Reseller"
+                      : "e.g., Rafiqul Islam"
               }
               className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#111827] placeholder:text-[#667085] focus:border-[#162040] focus:bg-white focus:outline-none"
             />
           </div>
 
-          <div>
-            <label
-              htmlFor="kyc-doc-ref"
-              className="block text-sm font-semibold text-[#162040]"
-            >
-              3. Trade License / NID / Permit Reference *
-            </label>
-            <input
-              id="kyc-doc-ref"
-              type="text"
-              maxLength={500}
-              value={docReference}
-              onChange={(e) => setDocReference(e.target.value)}
-              placeholder="e.g., TRAD/DSCC/2026-04182 or synthetic-nid-kyc-09.pdf"
-              className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 font-mono text-sm text-[#111827] placeholder:text-[#667085] focus:border-[#162040] focus:bg-white focus:outline-none"
-            />
-            <p className="mt-1 text-xs text-[#667085]">
-              Enter your Trade License, Operator Permit, or NID reference number.
-            </p>
-          </div>
         </div>
 
         {/* File Upload Box */}
@@ -561,7 +533,8 @@ export default function SellerApplyPage() {
             htmlFor="kyc-doc-file"
             className="block text-sm font-semibold text-[#162040]"
           >
-            4. Attach Verification Document (Optional Upload · JPEG, PNG, WebP, or PDF ≤ 10 MB)
+            3. Document{profile?.verification_document_path ? " (leave empty to keep the one you sent)" : " *"}{" "}
+            <span className="font-normal text-[#667085]">JPEG, PNG, WebP or PDF, up to 4 MB</span>
           </label>
           <div className="mt-1.5 flex flex-col items-start justify-between gap-3 rounded-xl border border-dashed border-[#C97A10]/45 bg-[#FAF8F5] p-4 sm:flex-row sm:items-center">
             <div className="flex items-center gap-3">
@@ -576,10 +549,10 @@ export default function SellerApplyPage() {
                 <p className="text-sm font-semibold text-[#162040] truncate">
                   {docFile
                     ? `${docFile.name} (${Math.max(1, Math.round(docFile.size / 1024))} KB)`
-                    : "Upload to Supabase private-evidence bucket"}
+                    : "No file chosen"}
                 </p>
                 <p className="text-xs text-[#667085]">
-                  Strictly restricted to Admin KYC reviewers via short-lived signed URLs.
+                  Kept private. Only administrators can open it.
                 </p>
               </div>
             </div>
@@ -606,8 +579,7 @@ export default function SellerApplyPage() {
               aria-hidden="true"
             />
             <span>
-              Commercial applications stay <strong>pending</strong> until approved by a LastCall
-              administrator.
+              You can start selling once an administrator approves your application.
             </span>
           </div>
           <button
@@ -618,16 +590,17 @@ export default function SellerApplyPage() {
             <BadgeCheck className="h-4 w-4" aria-hidden="true" />
             <span>
               {submittingKyc
-                ? "Submitting KYC..."
+                ? "Sending..."
                 : profile?.verification_status === "rejected"
-                  ? "Resubmit Revised KYC"
+                  ? "Send Again"
                   : profile
-                    ? "Update KYC Application"
-                    : "Submit KYC Application"}
+                    ? "Update Application"
+                    : "Send Application"}
             </span>
           </button>
         </div>
       </form>
+      )}
     </div>
   );
 }

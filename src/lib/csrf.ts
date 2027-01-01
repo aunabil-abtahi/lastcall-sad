@@ -37,6 +37,18 @@ export function verifyCsrfToken(
 }
 
 /**
+ * Sign-in and sign-up have no session yet, so no CSRF token. Browsers label cross-site requests,
+ * which is enough to stop another website from signing a visitor in to an attacker's account.
+ */
+export function rejectCrossSiteRequest(req: NextRequest): NextResponse | null {
+  if (req.headers.get("sec-fetch-site") !== "cross-site") return null;
+  return NextResponse.json(
+    { error: "This request came from another website and was blocked.", code: "CROSS_SITE" },
+    { status: 403 }
+  );
+}
+
+/**
  * Validates X-CSRF-Token header on state-changing requests.
  * Returns null when valid, or a 403 NextResponse when invalid/missing.
  */

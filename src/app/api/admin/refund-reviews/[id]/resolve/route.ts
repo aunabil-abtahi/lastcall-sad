@@ -29,6 +29,21 @@ export async function POST(
 
     const resolved = await withTransaction(
       async (client) => {
+        const current = await client.query<{ review_status: string }>(
+          `SELECT review_status FROM public.refund_reviews WHERE id = $1 FOR UPDATE`,
+          [reviewId]
+        );
+        const currentStatus = current.rows[0]?.review_status;
+        const isOpen =
+          currentStatus === "pending_review" ||
+          (currentStatus === "approved" && parsed.review_status === "resolved");
+        if (currentStatus && !isOpen) {
+          throw Object.assign(new Error(`This refund review is already ${currentStatus}.`), {
+            httpStatus: 409,
+            code: "ALREADY_RESOLVED",
+          });
+        }
+
         const res = await client.query<RefundReview & { buyer_id: number }>(
           `
           UPDATE public.refund_reviews rr

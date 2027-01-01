@@ -19,6 +19,23 @@ function hasValidCronSecret(req: NextRequest): boolean {
 }
 
 /**
+ * GET /api/cron/maintenance
+ * Vercel Cron calls this with `Authorization: Bearer $CRON_SECRET`. No session fallback here,
+ * because a GET must not change state for a signed-in browser.
+ */
+export async function GET(req: NextRequest) {
+  try {
+    if (!hasValidCronSecret(req)) {
+      return NextResponse.json({ error: "Unauthorized.", code: "UNAUTHORIZED" }, { status: 401 });
+    }
+    const result = await runMaintenanceSweep();
+    return NextResponse.json({ ok: true, result });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+/**
  * POST /api/cron/maintenance
  * Standalone scheduled maintenance sweep protected by CRON_SECRET bearer token or Admin session.
  */

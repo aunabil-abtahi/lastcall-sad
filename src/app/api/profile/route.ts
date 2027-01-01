@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAuthContext, requireAuth } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
 import { handleApiError } from "@/lib/http";
+import { assertResellerActivationAllowed } from "@/lib/reseller-access";
 import { profileUpdateSchema } from "@/lib/validators";
 
 export async function GET(req: NextRequest) {
@@ -49,6 +50,9 @@ export async function PATCH(req: NextRequest) {
         }
         // FR-USER-02: Registered buyers may self-activate individual reseller access
         if (parsed.can_sell_individual !== undefined) {
+          if (parsed.can_sell_individual && !authRes.auth.user.can_sell_individual) {
+            await assertResellerActivationAllowed(client, authRes.auth.user.id);
+          }
           values.push(parsed.can_sell_individual);
           updates.push(`can_sell_individual = $${values.length}`);
         }

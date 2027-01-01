@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { getHandoverCode } from "@/lib/handover-code";
 import { handleApiError } from "@/lib/http";
 import { runMaintenanceSweep } from "@/lib/maintenance";
 import type {
@@ -129,6 +130,7 @@ export async function GET(req: NextRequest) {
           : row.order_status === "missed"
             ? "missed"
             : "pending_handover",
+      handover_code: row.order_status === "confirmed" ? getHandoverCode(row.order_id) : null,
       event_details: evMap.get(row.sale_unit_id) ?? null,
       bus_details: busMap.get(row.sale_unit_id) ?? null,
       ownership_history: custodyMap.get(row.sale_unit_id) ?? [],

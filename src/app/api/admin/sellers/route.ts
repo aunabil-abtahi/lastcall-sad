@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireAdmin, revokeAllUserSessions } from "@/lib/auth";
+import { setAccountStatus } from "@/lib/account-status";
+import { requireAdmin } from "@/lib/auth";
 import { query, withTransaction } from "@/lib/db";
 import { handleApiError } from "@/lib/http";
 import { adminSellerDecisionSchema } from "@/lib/validators";
@@ -128,6 +129,14 @@ export async function PATCH(req: NextRequest) {
             [sp.id, authRes.auth.user.id, parsed.rejection_reason!.trim()]
           );
 
+          // Rejecting a reseller must also end the access they switched on themselves
+          if (sp.seller_type === "individual_ticket_seller") {
+            await client.query(
+              `UPDATE public.users SET can_sell_individual = FALSE WHERE id = $1`,
+              [sp.user_id]
+            );
+          }
+
           await client.query(
             `
             INSERT INTO public.notifications (user_id, order_id, title, body, kind)
@@ -143,11 +152,27 @@ export async function PATCH(req: NextRequest) {
         }
 
         // suspend
-        await client.query(
-          `UPDATE public.users SET account_status = 'suspended' WHERE id = $1 AND role <> 'admin'`,
+        const userRes = await client.query<{ role: string; account_status: string }>(
+          `SELECT role, account_status FROM public.users WHERE id = $1`,
           [sp.user_id]
         );
-        await revokeAllUserSessions(sp.user_id, client);
+        if (userRes.rows[0]?.role === "admin") {
+          throw Object.assign(new Error("Administrator accounts cannot be suspended here."), {
+            httpStatus: 400,
+          });
+        }
+        if (userRes.rows[0]?.account_status !== "active") {
+          throw Object.assign(
+            new Error(`This account is already ${userRes.rows[0]?.account_status}.`),
+            { httpStatus: 409 }
+          );
+        }
+        await setAccountStatus(client, {
+          userId: sp.user_id,
+          status: "suspended",
+          adminId: authRes.auth.user.id,
+          reason: parsed.rejection_reason?.trim() || "Suspended from seller review",
+        });
         return sp;
       },
       { actorId: authRes.auth.user.id }

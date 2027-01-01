@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Ban,
   CheckCircle2,
@@ -16,6 +16,7 @@ import {
   SuccessToast,
 } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
+import { useConfirm } from "@/components/useConfirm";
 import { formatDhakaDateTime } from "@/lib/format";
 import type { AccountStatus, SellerType, UserRole, VerificationStatus } from "@/lib/types";
 import { AdminShell } from "../_components/AdminShell";
@@ -41,46 +42,57 @@ export default function AdminUsersPage() {
   const [roleFilter, setRoleFilter] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [search, setSearch] = useState<string>("");
+  const [searchTerm, setSearchTerm] = useState<string>("");
+  const latestRequest = useRef(0);
+  const { confirm, confirmDialog } = useConfirm();
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
+  // Search on the server after a pause in typing, because the page only holds the newest accounts
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearchTerm(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
   const loadUsers = useCallback(async () => {
+    const requestId = ++latestRequest.current;
     setLoading(true);
     setError(null);
     try {
       const qs = new URLSearchParams();
       if (roleFilter) qs.set("role", roleFilter);
       if (statusFilter) qs.set("status", statusFilter);
+      if (searchTerm) qs.set("q", searchTerm);
       const res = await apiFetch<{ users: AdminUserRow[] }>(
         `/api/admin/users${qs.toString() ? `?${qs.toString()}` : ""}`
       );
-      setUsers(res.users ?? []);
+      if (requestId === latestRequest.current) setUsers(res.users ?? []);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load platform user directory.");
+      if (requestId !== latestRequest.current) return;
+      setError(err instanceof ApiError ? err.message : "Could not load users.");
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [apiFetch, roleFilter, statusFilter]);
+  }, [apiFetch, roleFilter, statusFilter, searchTerm]);
 
   useEffect(() => {
     void loadUsers();
   }, [loadUsers]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter(
-      (u) =>
-        u.full_name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        (u.business_name ?? "").toLowerCase().includes(q)
-    );
-  }, [users, search]);
 
   const updateStatus = async (target: AdminUserRow, nextStatus: AccountStatus) => {
+    if (nextStatus !== "active") {
+      const accepted = await confirm({
+        title: `${nextStatus === "blocked" ? "Block" : "Suspend"} ${target.full_name}?`,
+        message: `${target.email} will be signed out right away and cannot sign in until you reactivate the account.`,
+        confirmLabel: nextStatus === "blocked" ? "Block account" : "Suspend account",
+        danger: true,
+      });
+      if (!accepted) return;
+    }
     setBusyId(target.id);
     setError(null);
     setToast(null);
@@ -94,8 +106,8 @@ export default function AdminUsersPage() {
       });
       setToast(
         nextStatus === "active"
-          ? `Reactivated ${target.email}. Account can sign in again.`
-          : `Account ${target.email} set to ${nextStatus.toUpperCase()} — all active server sessions immediately revoked.`
+          ? `${target.email} can sign in again.`
+          : `${target.email} is ${nextStatus} and signed out.`
       );
       await loadUsers();
     } catch (err) {
@@ -107,8 +119,8 @@ export default function AdminUsersPage() {
 
   return (
     <AdminShell
-      title="User Directory & Account Governance"
-      subtitle="Inspect registered accounts across buyer, seller, and admin roles; suspending or blocking an account immediately revokes all active server sessions."
+      title="Users"
+      subtitle="Suspending or blocking an account signs the person out right away."
       actions={
         <button
           type="button"
@@ -120,6 +132,7 @@ export default function AdminUsersPage() {
         </button>
       }
     >
+      {confirmDialog}
       {/* Filters & Search */}
       <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#E5E0D6] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
@@ -133,6 +146,7 @@ export default function AdminUsersPage() {
               key={r.key || "all"}
               type="button"
               onClick={() => setRoleFilter(r.key)}
+              aria-pressed={roleFilter === r.key}
               className={`rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer ${
                 roleFilter === r.key
                   ? "border-[#162040] bg-[#162040] text-white"
@@ -165,6 +179,7 @@ export default function AdminUsersPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search users by name, email or business"
             placeholder="Search name, email, business..."
             className="w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] py-1.5 pl-9 pr-3 text-xs text-[#111827] placeholder:text-[#667085] focus:border-[#162040] focus:bg-white focus:outline-none"
           />
@@ -174,19 +189,19 @@ export default function AdminUsersPage() {
       {error && <ErrorBanner message={error} className="mb-5" />}
       {toast && (
         <SuccessToast
-          title="Account Status Updated"
+          title="Account updated"
           message={toast}
           onDismiss={() => setToast(null)}
           className="mb-5"
         />
       )}
 
-      {loading ? (
+      {loading && users.length === 0 ? (
         <div className="h-64 animate-pulse rounded-2xl border border-[#E5E0D6] bg-white" />
-      ) : filtered.length === 0 ? (
+      ) : users.length === 0 ? (
         <EmptyState
           title="No matching users"
-          description="Adjust your role, status, or search filter to inspect other accounts."
+          description="Try another role, status or search."
           icon={<UsersIcon className="h-5 w-5" aria-hidden="true" />}
         />
       ) : (
@@ -196,15 +211,15 @@ export default function AdminUsersPage() {
               <thead>
                 <tr className="border-b border-[#E5E0D6] bg-[#FAF8F5] font-mono text-[11px] uppercase tracking-wider text-[#667085]">
                   <th className="px-5 py-3 font-semibold">User</th>
-                  <th className="px-4 py-3 font-semibold">Role &amp; Seller Profile</th>
+                  <th className="px-4 py-3 font-semibold">Role &amp; business</th>
                   <th className="px-4 py-3 font-semibold">Area</th>
                   <th className="px-4 py-3 font-semibold">Account Status</th>
                   <th className="px-4 py-3 font-semibold">Joined</th>
-                  <th className="px-5 py-3 text-right font-semibold">Governance</th>
+                  <th className="px-5 py-3 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E0D6]">
-                {filtered.map((u) => {
+                {users.map((u) => {
                   const isSelf = currentAdmin?.id === u.id;
                   return (
                     <tr key={u.id} className="hover:bg-[#FAF8F5]/70">
@@ -248,7 +263,7 @@ export default function AdminUsersPage() {
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         {isSelf ? (
-                          <span className="font-mono text-[11px] text-[#667085]">Protected</span>
+                          <span className="font-mono text-[11px] text-[#667085]">Your account</span>
                         ) : (
                           <div className="inline-flex items-center gap-1.5">
                             {u.account_status !== "active" && (
@@ -278,7 +293,7 @@ export default function AdminUsersPage() {
                                 type="button"
                                 disabled={busyId === u.id}
                                 onClick={() => void updateStatus(u, "blocked")}
-                                className="inline-flex items-center gap-1 rounded-md border border-[#E6484D]/40 bg-[#FDECEC] px-2.5 py-1 text-xs font-semibold text-[#B9282E] hover:bg-[#FAD6D6] disabled:opacity-50 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-md border border-[#DC2626]/40 bg-[#FDECEC] px-2.5 py-1 text-xs font-semibold text-[#B91C1C] hover:bg-[#FAD6D6] disabled:opacity-50 cursor-pointer"
                               >
                                 <Ban className="h-3 w-3" aria-hidden="true" />
                                 <span>Block</span>

@@ -10,7 +10,7 @@ sequenceDiagram
     participant Sim as Academic Payment Simulator
 
     Note over Buyer,DB: Phase 1 — Atomic Multi-Unit Food or Single-Unit Ticket Reservation
-    Buyer->>App: POST /api/reservations (listingId, quantity, CSRF token)
+    Buyer->>App: POST /api/orders/reserve (listingId, quantity, CSRF token)
     App->>DB: BEGIN TRANSACTION
     App->>DB: SELECT sale_units FOR UPDATE (available, before sales_cutoff_at)
     alt Insufficient Available Units or Self-Reservation or Past Cutoff
@@ -26,7 +26,7 @@ sequenceDiagram
     end
 
     Note over Buyer,Sim: Phase 2 — Dual-Mode Checkout Initiation (FR-PAY-03, FR-PAY-05, FR-PAY-14)
-    Buyer->>App: POST /api/checkout (orderId, mode, idempotencyKey, CSRF token)
+    Buyer->>App: POST /api/payments/sslcommerz/init or /api/payments/simulate (orderId, idempotencyKey, CSRF token)
     App->>DB: Check order_status = held AND server_now before hold_expires_at AND unique idempotencyKey
     alt Primary Gateway: SSLCOMMERZ Sandbox V4
         App->>DB: INSERT payment_attempts (provider=sslcommerz_sandbox, status=pending)
@@ -34,13 +34,13 @@ sequenceDiagram
         SSL-->>App: Return GatewayPageURL
         App-->>Buyer: Redirect to SSLCOMMERZ Sandbox (bKash / Nagad / Card)
         Buyer->>SSL: Authorize or Decline Sandbox Payment
-        SSL->>App: POST /api/payments/sslcommerz/ipn (IPN webhook)
+        SSL->>App: POST /api/payments/sslcommerz/callback (IPN webhook)
         App->>SSL: GET /validator/api/validationserverAPI.php (server-to-server verification)
         SSL-->>App: Verified outcome (status, amount, currency=BDT, val_id)
     else Secondary Harness: Academic Payment Simulator
         App->>DB: INSERT payment_attempts (provider=simulator, status=pending)
         App->>Sim: Dispatch deterministic scenario (Timely / Decline / Expiry / Replay / Late)
-        Sim-->>App: Signed simulated outcome matching identical server contract
+        Sim-->>App: Simulated outcome matching identical server contract
     end
 
     Note over App,DB: Phase 3 — Server-Side Outcome Evaluation and Reconciliation (Server Transaction Time)

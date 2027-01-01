@@ -1,40 +1,12 @@
 import crypto from "crypto";
-import fs from "fs";
-import path from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isDatabaseConfigured, query, withTransaction } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
 import { settlePaymentInTransaction } from "@/lib/payment-simulator";
+import { connectTestDatabase } from "./helpers/test-database";
 
-function hydrateEnvFromDotEnvLocal(): void {
-  if (process.env.DATABASE_URL?.trim()) return;
-  const envPath = path.resolve(process.cwd(), ".env.local");
-  if (!fs.existsSync(envPath)) return;
-  const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq <= 0) continue;
-    const key = trimmed.slice(0, eq).trim();
-    const val = trimmed.slice(eq + 1).trim();
-    if (key === "DATABASE_URL" && val && !val.startsWith("<")) {
-      process.env.DATABASE_URL = val;
-    }
-  }
-}
+const describeTestDb = connectTestDatabase("concurrency.test.ts") ? describe : describe.skip;
 
-hydrateEnvFromDotEnvLocal();
-const hasLiveDb = isDatabaseConfigured();
-
-if (!hasLiveDb) {
-  console.warn(
-    "[concurrency.test.ts] SKIPPED: DATABASE_URL is not configured in environment or src/.env.local. Configure live Supabase PostgreSQL 17 DATABASE_URL to run SELECT ... FOR UPDATE concurrency tests."
-  );
-}
-
-const describeLiveDb = hasLiveDb ? describe : describe.skip;
-
-describeLiveDb("Atomic Concurrency & Single-Allocation Locking Suite (FR-ORDER-01 / NFR-INT-01)", () => {
+describeTestDb("Atomic Concurrency & Single-Allocation Locking Suite (FR-ORDER-01 / NFR-INT-01)", () => {
   let buyer1Id = 0;
   let buyer2Id = 0;
   let sellerId = 0;

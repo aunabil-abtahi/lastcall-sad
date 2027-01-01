@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -29,7 +29,15 @@ import {
   SuccessToast,
 } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
-import { bdtToMinor, formatBDT, formatDhakaTime } from "@/lib/format";
+import {
+  bdtToMinor,
+  computeActiveFoodPrice,
+  dhakaInputToIso,
+  formatBDT,
+  formatDhakaTime,
+  toDhakaInput,
+} from "@/lib/format";
+import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
 import type {
   CoachClass,
   EventRecord,
@@ -84,10 +92,50 @@ interface TierDraft {
   discount_percent: string;
 }
 
-function toLocalInput(offsetMinutes: number): string {
-  const d = new Date(Date.now() + offsetMinutes * 60_000);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const minutesFromNow = (minutes: number) => toDhakaInput(new Date(Date.now() + minutes * 60_000));
+const toIso = (value: string) => dhakaInputToIso(value) ?? "";
+const toMs = (value: string) => Date.parse(toIso(value));
+
+/** Price and deadline checks shared by event and bus tickets. */
+function ticketErrors(input: {
+  originalBdt: string;
+  saleBdt: string;
+  startAt: string;
+  transferDeadline: string;
+  salesCutoff: string;
+  startLabel: string;
+}): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const original = bdtToMinor(input.originalBdt);
+  const sale = bdtToMinor(input.saleBdt);
+  if (sale <= 0 || sale >= original) {
+    errors.sale = "The sale price must be above ৳0 and below the original price.";
+  }
+  const start = toMs(input.startAt);
+  const transfer = toMs(input.transferDeadline);
+  const cutoff = toMs(input.salesCutoff);
+  if (Number.isNaN(start) || start <= Date.now()) {
+    errors.start = "Choose a time in the future.";
+  }
+  if (Number.isNaN(transfer) || transfer > start) {
+    errors.transfer = `The handover must happen before ${input.startLabel}.`;
+  }
+  if (Number.isNaN(cutoff) || cutoff <= Date.now()) {
+    errors.cutoff = "Choose a time in the future to stop selling.";
+  } else if (cutoff > transfer) {
+    errors.cutoff = "Stop selling at or before the handover deadline.";
+  }
+  return errors;
+}
+
+function draftErrors(originalBdt: string, saleBdt: string, endsAt: string): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const sale = bdtToMinor(saleBdt);
+  if (sale <= 0 || sale >= bdtToMinor(originalBdt)) {
+    errors.sale = "The asking price must be above ৳0 and below the original price.";
+  }
+  if (!toIso(endsAt)) errors.date = "Choose a date and time.";
+  return errors;
 }
 
 function ListingStudioInner() {
@@ -120,7 +168,9 @@ function ListingStudioInner() {
     return "food";
   }, [searchParams, user]);
 
-  const [activeTab, setActiveTab] = useState<StudioTab>(initialTab);
+  // Until the seller picks a tab, follow the one that suits their account
+  const [chosenTab, setActiveTab] = useState<StudioTab | null>(null);
+  const activeTab = chosenTab ?? initialTab;
   const [locations, setLocations] = useState<Location[]>([]);
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [recentListings, setRecentListings] = useState<Listing[]>([]);
@@ -135,40 +185,35 @@ function ListingStudioInner() {
   const [foodTitle, setFoodTitle] = useState<string>("");
   const [foodDesc, setFoodDesc] = useState<string>("");
   const [foodCategory, setFoodCategory] = useState<FoodCategory>("meal");
-  const [foodPickupAddress, setFoodPickupAddress] = useState<string>("Road 27, Dhanmondi, Dhaka");
-  const [foodOriginalBdt, setFoodOriginalBdt] = useState<string>("560");
-  const [foodSaleBdt, setFoodSaleBdt] = useState<string>("390");
-  const [foodUnitCount, setFoodUnitCount] = useState<string>("4");
+  const [foodPickupAddress, setFoodPickupAddress] = useState<string>("");
+  const [foodOriginalBdt, setFoodOriginalBdt] = useState<string>("");
+  const [foodSaleBdt, setFoodSaleBdt] = useState<string>("");
+  const [foodUnitCount, setFoodUnitCount] = useState<string>("1");
   const [foodPortions, setFoodPortions] = useState<string>("1");
-  const [foodPickupEnd, setFoodPickupEnd] = useState<string>(() => toLocalInput(180));
-  const [foodSalesCutoff, setFoodSalesCutoff] = useState<string>(() => toLocalInput(165));
-  const [foodSuitability, setFoodSuitability] = useState<string>(() => toLocalInput(240));
+  const [foodPickupEnd, setFoodPickupEnd] = useState<string>(() => minutesFromNow(180));
+  const [foodSalesCutoff, setFoodSalesCutoff] = useState<string>(() => minutesFromNow(165));
+  const [foodSuitability, setFoodSuitability] = useState<string>(() => minutesFromNow(240));
   const [foodImagePreset, setFoodImagePreset] = useState<string>("/images/listings/biryani_box.jpg");
   const [foodImageFile, setFoodImageFile] = useState<File | null>(null);
-  const [foodDietaryTags, setFoodDietaryTags] = useState<string[]>(["Halal", "Ready to Eat"]);
-  const [discountTiers, setDiscountTiers] = useState<TierDraft[]>([
-    { id: "tier-1", threshold_minutes: "120", discount_percent: "40" },
-    { id: "tier-2", threshold_minutes: "60", discount_percent: "55" },
-  ]);
+  const [foodDietaryTags, setFoodDietaryTags] = useState<string[]>([]);
+  const [discountTiers, setDiscountTiers] = useState<TierDraft[]>([]);
 
   // --- TAB 2: EVENT TICKET ---
   const [selectedEventId, setSelectedEventId] = useState<string>(searchParams.get("eventId") ?? "");
   const [evTitle, setEvTitle] = useState<string>("");
   const [evDesc, setEvDesc] = useState<string>("");
-  const [evIssuerName, setEvIssuerName] = useState<string>("Dhaka Live Events");
+  const [evIssuerName, setEvIssuerName] = useState<string>("");
   const [evEventName, setEvEventName] = useState<string>("");
   const [evVenueName, setEvVenueName] = useState<string>("");
-  const [evStartAt, setEvStartAt] = useState<string>(() => toLocalInput(72 * 60));
-  const [evTransferDeadline, setEvTransferDeadline] = useState<string>(() => toLocalInput(68 * 60));
-  const [evSalesCutoff, setEvSalesCutoff] = useState<string>(() => toLocalInput(66 * 60));
-  const [evSeatOrTier, setEvSeatOrTier] = useState<string>("Zone A · Row 4 · Seat 12");
-  const [evHandoverMethod, setEvHandoverMethod] = useState<string>(
-    "Official Organizer Gate Name Reassignment"
-  );
-  const [evOriginalBdt, setEvOriginalBdt] = useState<string>("2500");
-  const [evSaleBdt, setEvSaleBdt] = useState<string>("1850");
+  const [evStartAt, setEvStartAt] = useState<string>(() => minutesFromNow(72 * 60));
+  const [evTransferDeadline, setEvTransferDeadline] = useState<string>(() => minutesFromNow(68 * 60));
+  const [evSalesCutoff, setEvSalesCutoff] = useState<string>(() => minutesFromNow(66 * 60));
+  const [evSeatOrTier, setEvSeatOrTier] = useState<string>("");
+  const [evHandoverMethod, setEvHandoverMethod] = useState<string>("");
+  const [evOriginalBdt, setEvOriginalBdt] = useState<string>("");
+  const [evSaleBdt, setEvSaleBdt] = useState<string>("");
   const [evCanonicalRef, setEvCanonicalRef] = useState<string>("");
-  const [evEvidencePath, setEvEvidencePath] = useState<string>("");
+
   const [evEvidenceFile, setEvEvidenceFile] = useState<File | null>(null);
   const [evEvidenceNote, setEvEvidenceNote] = useState<string>("");
   const [evImagePreset, setEvImagePreset] = useState<string>("/images/listings/concert_ticket.jpg");
@@ -176,194 +221,201 @@ function ListingStudioInner() {
   // --- TAB 3: INTERCITY BUS TICKET ---
   const [busTitle, setBusTitle] = useState<string>("");
   const [busDesc, setBusDesc] = useState<string>("");
-  const [busOperator, setBusOperator] = useState<string>("Green Line Paribahan");
-  const [busCoachNumber, setBusCoachNumber] = useState<string>("GL-408");
-  const [busOrigin, setBusOrigin] = useState<string>("Dhaka");
-  const [busDestination, setBusDestination] = useState<string>("Cox's Bazar");
-  const [busBoardingPoint, setBusBoardingPoint] = useState<string>("Arambagh AC Counter, Dhaka");
+  const [busOperator, setBusOperator] = useState<string>("");
+  const [busCoachNumber, setBusCoachNumber] = useState<string>("");
+  const [busOrigin, setBusOrigin] = useState<string>("");
+  const [busDestination, setBusDestination] = useState<string>("");
+  const [busBoardingPoint, setBusBoardingPoint] = useState<string>("");
   const [busCoachClass, setBusCoachClass] = useState<CoachClass>("AC Business");
-  const [busSeatNumber, setBusSeatNumber] = useState<string>("B-4");
-  const [busDepartureAt, setBusDepartureAt] = useState<string>(() => toLocalInput(30 * 60));
-  const [busTransferDeadline, setBusTransferDeadline] = useState<string>(() => toLocalInput(28 * 60));
-  const [busSalesCutoff, setBusSalesCutoff] = useState<string>(() => toLocalInput(27 * 60));
-  const [busHandoverMethod, setBusHandoverMethod] = useState<string>(
-    "Arambagh Counter Passenger Name Reassignment & Boarding Pass Handover"
-  );
-  const [busOriginalBdt, setBusOriginalBdt] = useState<string>("2200");
-  const [busSaleBdt, setBusSaleBdt] = useState<string>("1650");
+  const [busSeatNumber, setBusSeatNumber] = useState<string>("");
+  const [busDepartureAt, setBusDepartureAt] = useState<string>(() => minutesFromNow(30 * 60));
+  const [busTransferDeadline, setBusTransferDeadline] = useState<string>(() => minutesFromNow(28 * 60));
+  const [busSalesCutoff, setBusSalesCutoff] = useState<string>(() => minutesFromNow(27 * 60));
+  const [busHandoverMethod, setBusHandoverMethod] = useState<string>("");
+  const [busOriginalBdt, setBusOriginalBdt] = useState<string>("");
+  const [busSaleBdt, setBusSaleBdt] = useState<string>("");
   const [busCanonicalPnr, setBusCanonicalPnr] = useState<string>("");
-  const [busEvidencePath, setBusEvidencePath] = useState<string>("");
+
   const [busEvidenceFile, setBusEvidenceFile] = useState<File | null>(null);
   const [busEvidenceNote, setBusEvidenceNote] = useState<string>("");
 
   // --- TAB 4: TRAIN TICKET (DRAFT-ONLY · BD RAILWAY NID LOCK) ---
-  const [trainTitle, setTrainTitle] = useState<string>("Suborna Express 702 · Dhaka → Chattogram (Draft)");
-  const [trainService, setTrainService] = useState<string>("Suborna Express (702)");
-  const [trainOrigin, setTrainOrigin] = useState<string>("Kamalapur Railway Station, Dhaka");
-  const [trainDest, setTrainDest] = useState<string>("Chattogram Railway Station");
-  const [trainCoachClass, setTrainCoachClass] = useState<string>("Snigdha AC Chair · Coach KA Seat 24");
-  const [trainDepartureAt, setTrainDepartureAt] = useState<string>(() => toLocalInput(48 * 60));
-  const [trainOriginalBdt, setTrainOriginalBdt] = useState<string>("855");
-  const [trainSaleBdt, setTrainSaleBdt] = useState<string>("680");
-  const [trainDesc, setTrainDesc] = useState<string>(
-    "Draft-only record subject to Bangladesh Railway NID verification policy."
-  );
+  const [trainTitle, setTrainTitle] = useState<string>("");
+  const [trainService, setTrainService] = useState<string>("");
+  const [trainOrigin, setTrainOrigin] = useState<string>("");
+  const [trainDest, setTrainDest] = useState<string>("");
+  const [trainCoachClass, setTrainCoachClass] = useState<string>("");
+  const [trainDepartureAt, setTrainDepartureAt] = useState<string>(() => minutesFromNow(48 * 60));
+  const [trainOriginalBdt, setTrainOriginalBdt] = useState<string>("");
+  const [trainSaleBdt, setTrainSaleBdt] = useState<string>("");
+  const [trainDesc, setTrainDesc] = useState<string>("");
 
   // --- TAB 5: COUPONS & GIFT VOUCHERS (DRAFT-ONLY) ---
   const [voucherKind, setVoucherKind] = useState<"coupon" | "voucher">("coupon");
   const [voucherTitle, setVoucherTitle] = useState<string>("");
   const [voucherIssuer, setVoucherIssuer] = useState<string>("");
   const [voucherBenefitType, setVoucherBenefitType] = useState<string>("fixed_bdt");
-  const [voucherMinSpend, setVoucherMinSpend] = useState<string>("1500");
+  const [voucherMinSpend, setVoucherMinSpend] = useState<string>("");
   const [voucherUsageType, setVoucherUsageType] = useState<string>("single_use");
-  const [voucherBalanceOrUses, setVoucherBalanceOrUses] = useState<string>("1 use / BDT 500 face value");
-  const [voucherOriginalBdt, setVoucherOriginalBdt] = useState<string>("1000");
-  const [voucherSaleBdt, setVoucherSaleBdt] = useState<string>("650");
-  const [voucherExpiry, setVoucherExpiry] = useState<string>(() => toLocalInput(14 * 24 * 60));
+  const [voucherBalanceOrUses, setVoucherBalanceOrUses] = useState<string>("");
+  const [voucherOriginalBdt, setVoucherOriginalBdt] = useState<string>("");
+  const [voucherSaleBdt, setVoucherSaleBdt] = useState<string>("");
+  const [voucherExpiry, setVoucherExpiry] = useState<string>(() => minutesFromNow(14 * 24 * 60));
   const [voucherDesc, setVoucherDesc] = useState<string>("");
 
   const loadMetadata = useCallback(async () => {
-    try {
-      const [locRes, evRes, myRes] = await Promise.all([
-        apiFetch<{ locations: Location[] }>("/api/locations"),
-        apiFetch<{ events: EventRecord[] }>("/api/events?upcoming=true"),
-        apiFetch<{ listings: Listing[] }>("/api/listings?mine=true"),
-      ]);
-      setLocations(locRes.locations ?? []);
-      if (locRes.locations?.length) {
-        setLocationId((prev) => prev || String(locRes.locations[0].id));
-      }
-      setEvents(evRes.events ?? []);
-      setRecentListings((myRes.listings ?? []).slice(0, 6));
-    } catch {
-      // Non-blocking metadata load
+    const [locRes, evRes, myRes] = await Promise.allSettled([
+      apiFetch<{ locations: Location[] }>("/api/locations"),
+      apiFetch<{ events: EventRecord[] }>("/api/events?upcoming=true"),
+      apiFetch<{ listings: Listing[] }>("/api/listings?mine=true"),
+    ]);
+    if (locRes.status === "fulfilled") {
+      const list = locRes.value.locations ?? [];
+      setLocations(list);
+      if (list.length) setLocationId((prev) => prev || String(list[0].id));
+    } else {
+      setError("Could not load the list of areas. Refresh the page before you submit.");
     }
+    if (evRes.status === "fulfilled") setEvents(evRes.value.events ?? []);
+    if (myRes.status === "fulfilled") setRecentListings((myRes.value.listings ?? []).slice(0, 6));
   }, [apiFetch]);
 
   useEffect(() => {
     void loadMetadata();
   }, [loadMetadata]);
 
-  // Pre-fill Event fields when an eventId is selected
+  // Fill in the event's details once per selection, so later edits are never overwritten
+  const prefilledEventId = useRef<string>("");
   useEffect(() => {
-    if (!selectedEventId || events.length === 0) return;
+    if (!selectedEventId) prefilledEventId.current = "";
+    if (!selectedEventId || prefilledEventId.current === selectedEventId) return;
     const match = events.find((e) => String(e.id) === selectedEventId);
     if (!match) return;
+    prefilledEventId.current = selectedEventId;
     setEvEventName(match.event_name);
     setEvVenueName(match.venue_name);
     if (match.organizer_name) setEvIssuerName(match.organizer_name);
     setLocationId(String(match.location_id));
-    if (!evTitle) {
-      setEvTitle(`${match.event_name} — ${evSeatOrTier}`);
-    }
+    setEvTitle((prev) => prev || match.event_name);
     const startMs = new Date(match.event_start_at).getTime();
     if (!Number.isNaN(startMs) && startMs > Date.now() + 3600_000) {
-      const pad = (n: number) => String(n).padStart(2, "0");
-      const fmt = (ms: number) => {
-        const d = new Date(ms);
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-      };
+      const fmt = (ms: number) => toDhakaInput(new Date(ms));
       setEvStartAt(fmt(startMs));
       setEvTransferDeadline(fmt(Math.max(Date.now() + 3600_000, startMs - 2 * 3600_000)));
       setEvSalesCutoff(fmt(Math.max(Date.now() + 3000_000, startMs - 3 * 3600_000)));
     }
-  }, [selectedEventId, events, evTitle, evSeatOrTier]);
+  }, [selectedEventId, events]);
 
-  const canPublishFood =
-    user?.role === "admin" ||
-    (user?.seller_profile?.verification_status === "approved" &&
-      user.seller_profile.seller_type === "food_business");
+  const canSell = (tab: StudioTab): boolean => {
+    if (!user) return false;
+    if (user.role === "admin") return true;
+    const approvedType =
+      user.seller_profile?.verification_status === "approved"
+        ? user.seller_profile.seller_type
+        : null;
+    if (tab === "food") return approvedType === "food_business";
+    if (tab === "event_ticket" || tab === "bus_ticket") {
+      return (
+        user.can_sell_individual ||
+        approvedType === "individual_ticket_seller" ||
+        approvedType === (tab === "event_ticket" ? "event_organizer" : "bus_operator")
+      );
+    }
+    return true;
+  };
+  const canSellHere = canSell(activeTab);
 
-  // Inline Food Validation
+  // Every rule the server enforces is checked here first, so mistakes show up before submitting
   const foodValidation = useMemo(() => {
     const errors: Record<string, string> = {};
     const origMinor = bdtToMinor(foodOriginalBdt);
     const saleMinor = bdtToMinor(foodSaleBdt);
-    if (origMinor <= 0) errors.original = "Original price must be greater than ৳0.";
-    if (saleMinor <= 0 || saleMinor >= origMinor) {
-      errors.sale = "Base sale price must be > ৳0 and strictly below Original BDT.";
+    if (foodTitle.trim().length < 3) errors.title = "Enter a title of at least 3 characters.";
+    if (foodPickupAddress.trim().length < 3) errors.address = "Enter the pickup address.";
+    if (origMinor <= 0) errors.original = "Enter the original price.";
+    else if (saleMinor <= 0 || saleMinor >= origMinor) {
+      errors.sale = "The sale price must be above ৳0 and below the original price.";
     }
-    const e = new Date(foodPickupEnd).getTime();
-    const c = new Date(foodSalesCutoff).getTime();
-    const suit = new Date(foodSuitability).getTime();
-    if (!Number.isNaN(e) && e <= Date.now()) {
-      errors.pickupEnd = "Pickup deadline must be in the future.";
+    const units = Number(foodUnitCount);
+    if (!Number.isInteger(units) || units < 1 || units > 20) {
+      errors.units = "Enter a whole number from 1 to 20.";
     }
-    if (!Number.isNaN(e) && !Number.isNaN(suit) && e > suit) {
-      errors.suitability =
-        "Pickup deadline cannot exceed food suitability limit.";
+    const portions = Number(foodPortions);
+    if (!Number.isInteger(portions) || portions < 1 || portions > 50) {
+      errors.portions = "Enter a whole number from 1 to 50.";
     }
-    if (!Number.isNaN(c) && !Number.isNaN(e) && c > e) {
-      errors.cutoff = "Sales cutoff cannot exceed pickup deadline.";
+    const pickupEnd = toMs(foodPickupEnd);
+    const cutoff = toMs(foodSalesCutoff);
+    const suitability = toMs(foodSuitability);
+    if (Number.isNaN(pickupEnd) || pickupEnd <= Date.now()) {
+      errors.pickupEnd = "Choose a pickup deadline in the future.";
     }
-    const seen = new Set<number>();
-    for (const tier of discountTiers) {
-      const m = Number(tier.threshold_minutes);
-      const pct = Number(tier.discount_percent);
-      if (!Number.isInteger(m) || m <= 0) {
-        errors.tiers = "Every tier requires a positive integer threshold in minutes.";
-        break;
+    if (Number.isNaN(cutoff) || cutoff <= Date.now()) {
+      errors.cutoff = "Choose a time in the future to stop selling.";
+    } else if (cutoff > pickupEnd) {
+      errors.cutoff = "Stop selling at or before the pickup deadline.";
+    }
+    if (Number.isNaN(suitability) || pickupEnd > suitability) {
+      errors.suitability = "Food must still be safe to eat at the pickup deadline.";
+    }
+    const tiers = discountTiers
+      .map((t) => ({ minutes: Number(t.threshold_minutes), percent: Number(t.discount_percent) }))
+      .sort((a, b) => b.minutes - a.minutes);
+    tiers.forEach((tier, i) => {
+      if (errors.tiers) return;
+      if (!Number.isInteger(tier.minutes) || tier.minutes < 1 || tier.minutes > 10080) {
+        errors.tiers = "Each price drop needs a whole number of minutes, up to 7 days (10080).";
+      } else if (!Number.isFinite(tier.percent) || tier.percent <= 0 || tier.percent >= 100) {
+        errors.tiers = "Each discount must be between 1% and 99%.";
+      } else if (!errors.sale && origMinor * (1 - tier.percent / 100) >= saleMinor) {
+        errors.tiers = `${tier.percent}% off is not cheaper than your sale price.`;
+      } else if (i > 0 && tier.minutes === tiers[i - 1].minutes) {
+        errors.tiers = `Two price drops both start at ${tier.minutes} minutes.`;
+      } else if (i > 0 && tier.percent <= tiers[i - 1].percent) {
+        errors.tiers = `The discount at ${tier.minutes} minutes must be bigger than the one at ${tiers[i - 1].minutes} minutes.`;
       }
-      if (seen.has(m)) {
-        errors.tiers = `Duplicate threshold (${m} min). Each time-decay tier must be unique.`;
-        break;
-      }
-      seen.add(m);
-      if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) {
-        errors.tiers = "Tier discount must be strictly between 0% and 100%.";
-        break;
-      }
-    }
+    });
     return errors;
   }, [
+    foodTitle,
+    foodPickupAddress,
     foodOriginalBdt,
     foodSaleBdt,
+    foodUnitCount,
+    foodPortions,
     foodPickupEnd,
     foodSalesCutoff,
     foodSuitability,
     discountTiers,
   ]);
 
-  // Inline Event Validation
   const eventValidation = useMemo(() => {
-    const errors: Record<string, string> = {};
-    const orig = bdtToMinor(evOriginalBdt);
-    const sale = bdtToMinor(evSaleBdt);
-    if (sale <= 0 || sale >= orig) {
-      errors.sale = "Sale price must be strictly lower than original BDT.";
-    }
-    const start = new Date(evStartAt).getTime();
-    const td = new Date(evTransferDeadline).getTime();
-    const cutoff = new Date(evSalesCutoff).getTime();
-    if (!Number.isNaN(td) && !Number.isNaN(start) && td > start) {
-      errors.transfer = "Transfer deadline cannot exceed event start time.";
-    }
-    if (!Number.isNaN(cutoff) && !Number.isNaN(td) && cutoff > td) {
-      errors.cutoff = "Sales cutoff cannot exceed transfer deadline.";
-    }
+    const errors = ticketErrors({
+      originalBdt: evOriginalBdt,
+      saleBdt: evSaleBdt,
+      startAt: evStartAt,
+      transferDeadline: evTransferDeadline,
+      salesCutoff: evSalesCutoff,
+      startLabel: "the event starts",
+    });
+    if (!evEvidenceFile) errors.evidence = "Attach your ticket or receipt as proof.";
     return errors;
-  }, [evOriginalBdt, evSaleBdt, evStartAt, evTransferDeadline, evSalesCutoff]);
+  }, [evOriginalBdt, evSaleBdt, evStartAt, evTransferDeadline, evSalesCutoff, evEvidenceFile]);
 
-  // Inline Bus Validation
   const busValidation = useMemo(() => {
-    const errors: Record<string, string> = {};
-    const orig = bdtToMinor(busOriginalBdt);
-    const sale = bdtToMinor(busSaleBdt);
-    if (sale <= 0 || sale >= orig) {
-      errors.sale = "Sale price must be strictly lower than original BDT.";
+    const errors = ticketErrors({
+      originalBdt: busOriginalBdt,
+      saleBdt: busSaleBdt,
+      startAt: busDepartureAt,
+      transferDeadline: busTransferDeadline,
+      salesCutoff: busSalesCutoff,
+      startLabel: "the bus departs",
+    });
+    const origin = busOrigin.trim().toLowerCase();
+    if (origin && origin === busDestination.trim().toLowerCase()) {
+      errors.route = "Origin and destination must be different.";
     }
-    if (busOrigin.trim().toLowerCase() === busDestination.trim().toLowerCase()) {
-      errors.route = "Origin city and destination city must be distinct.";
-    }
-    const dep = new Date(busDepartureAt).getTime();
-    const td = new Date(busTransferDeadline).getTime();
-    const cutoff = new Date(busSalesCutoff).getTime();
-    if (!Number.isNaN(td) && !Number.isNaN(dep) && td > dep) {
-      errors.transfer = "Counter transfer cutoff cannot exceed bus departure time.";
-    }
-    if (!Number.isNaN(cutoff) && !Number.isNaN(td) && cutoff > td) {
-      errors.cutoff = "Sales cutoff cannot exceed counter transfer cutoff.";
-    }
+    if (!busEvidenceFile) errors.evidence = "Attach your ticket or booking slip as proof.";
     return errors;
   }, [
     busOriginalBdt,
@@ -373,7 +425,24 @@ function ListingStudioInner() {
     busDepartureAt,
     busTransferDeadline,
     busSalesCutoff,
+    busEvidenceFile,
   ]);
+
+  const chooseFile = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    setFile: (file: File | null) => void
+  ) => {
+    const file = e.target.files?.[0];
+    // Clearing the input lets the same file be picked again after a mistake
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError(`${file.name} is larger than 4 MB. Choose a smaller file.`);
+      return;
+    }
+    setError(null);
+    setFile(file);
+  };
 
   const toggleDietaryTag = (tag: string) => {
     setFoodDietaryTags((prev) =>
@@ -381,11 +450,28 @@ function ListingStudioInner() {
     );
   };
 
+  // Suggests the next step down: half the time left and ten points more off
   const addDiscountTier = () => {
-    setDiscountTiers((prev) => [
-      ...prev,
-      { id: `tier-${Date.now()}`, threshold_minutes: "30", discount_percent: "65" },
-    ]);
+    const origMinor = bdtToMinor(foodOriginalBdt);
+    const baseOff =
+      origMinor > 0 ? Math.round((1 - bdtToMinor(foodSaleBdt) / origMinor) * 100) : 30;
+    setDiscountTiers((prev) => {
+      const minutes = prev.length
+        ? Math.max(1, Math.floor(Math.min(...prev.map((t) => Number(t.threshold_minutes) || 120)) / 2))
+        : 120;
+      const percent = Math.min(
+        95,
+        Math.max(baseOff, ...prev.map((t) => Number(t.discount_percent) || 0)) + 10
+      );
+      return [
+        ...prev,
+        {
+          id: `tier-${Date.now()}`,
+          threshold_minutes: String(minutes),
+          discount_percent: String(percent),
+        },
+      ];
+    });
   };
 
   const updateTier = (id: string, field: "threshold_minutes" | "discount_percent", val: string) => {
@@ -398,78 +484,64 @@ function ListingStudioInner() {
     setDiscountTiers((prev) => prev.filter((t) => t.id !== id));
   };
 
-  const submitFoodListing = async (targetStatus: "published" | "draft") => {
+  const beginSubmit = (validation: Record<string, string>): boolean => {
     setError(null);
     setCreatedListing(null);
-    if (Object.keys(foodValidation).length > 0) {
-      setError(Object.values(foodValidation)[0]);
-      return;
+    const problem =
+      Object.values(validation)[0] ?? (locationId ? null : "Choose the city and area first.");
+    if (problem) setError(problem);
+    return !problem;
+  };
+
+  const sendListing = async (fields: Record<string, string>, files: Record<string, File | null>) => {
+    const body = new FormData();
+    for (const [name, value] of Object.entries(fields)) {
+      if (value) body.append(name, value);
     }
-    if (!locationId) {
-      setError("Please select a Dhaka / Bangladesh location.");
-      return;
+    for (const [name, file] of Object.entries(files)) {
+      if (file) body.append(name, file);
     }
+    const res = await apiFetch<{ listing: Listing }>("/api/listings", { method: "POST", body });
+    setCreatedListing(res.listing);
+  };
+
+  const submitFoodListing = async (targetStatus: "published" | "draft") => {
+    if (!beginSubmit(foodValidation)) return;
     setSubmitting(true);
     try {
-      const rules = discountTiers.map((t) => ({
-        threshold_minutes: Number(t.threshold_minutes),
-        discount_percent: Number(t.discount_percent),
-      }));
-      let res: { listing: Listing };
-      if (foodImageFile) {
-        const fd = new FormData();
-        fd.append("category", "food");
-        fd.append("title", foodTitle.trim());
-        fd.append("description", foodDesc.trim());
-        fd.append("location_id", locationId);
-        fd.append("original_price_minor", String(bdtToMinor(foodOriginalBdt)));
-        fd.append("sale_price_minor", String(bdtToMinor(foodSaleBdt)));
-        fd.append("sales_cutoff_at", new Date(foodSalesCutoff).toISOString());
-        fd.append("listing_status", targetStatus);
-        fd.append("unit_count", String(Number(foodUnitCount)));
-        fd.append("food_category", foodCategory);
-        fd.append("portions_per_unit", String(Number(foodPortions)));
-        fd.append("pickup_end_at", new Date(foodPickupEnd).toISOString());
-        fd.append("suitability_limit_at", new Date(foodSuitability).toISOString());
-        fd.append("pickup_address", foodPickupAddress.trim());
-        fd.append("dietary_tags", JSON.stringify(foodDietaryTags));
-        fd.append("discount_rules", JSON.stringify(rules));
-        fd.append("image_file", foodImageFile);
-        res = await apiFetch<{ listing: Listing }>("/api/listings", {
-          method: "POST",
-          body: fd,
-        });
-      } else {
-        res = await apiFetch<{ listing: Listing }>("/api/listings", {
-          method: "POST",
-          json: {
-            category: "food",
-            title: foodTitle.trim(),
-            description: foodDesc.trim() || null,
-            location_id: Number(locationId),
-            image_url: foodImagePreset,
-            original_price_minor: bdtToMinor(foodOriginalBdt),
-            sale_price_minor: bdtToMinor(foodSaleBdt),
-            sales_cutoff_at: new Date(foodSalesCutoff).toISOString(),
-            listing_status: targetStatus,
-            unit_count: Number(foodUnitCount),
-            food_category: foodCategory,
-            portions_per_unit: Number(foodPortions),
-            pickup_end_at: new Date(foodPickupEnd).toISOString(),
-            suitability_limit_at: new Date(foodSuitability).toISOString(),
-            pickup_address: foodPickupAddress.trim(),
-            dietary_tags: foodDietaryTags,
-            discount_rules: rules,
-          },
-        });
-      }
-      setCreatedListing(res.listing);
+      await sendListing(
+        {
+          category: "food",
+          title: foodTitle.trim(),
+          description: foodDesc.trim(),
+          location_id: locationId,
+          image_url: foodImageFile ? "" : foodImagePreset,
+          original_price_minor: String(bdtToMinor(foodOriginalBdt)),
+          sale_price_minor: String(bdtToMinor(foodSaleBdt)),
+          sales_cutoff_at: toIso(foodSalesCutoff),
+          listing_status: targetStatus,
+          unit_count: foodUnitCount,
+          food_category: foodCategory,
+          portions_per_unit: foodPortions,
+          pickup_end_at: toIso(foodPickupEnd),
+          suitability_limit_at: toIso(foodSuitability),
+          pickup_address: foodPickupAddress.trim(),
+          dietary_tags: JSON.stringify(foodDietaryTags),
+          discount_rules: JSON.stringify(
+            discountTiers.map((t) => ({
+              threshold_minutes: Number(t.threshold_minutes),
+              discount_percent: Number(t.discount_percent),
+            }))
+          ),
+        },
+        { image_file: foodImageFile }
+      );
       setFoodTitle("");
       setFoodDesc("");
       setFoodImageFile(null);
       await loadMetadata();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to save food rescue lot.");
+      setError(err instanceof ApiError ? err.message : "Could not save this food listing.");
     } finally {
       setSubmitting(false);
     }
@@ -477,79 +549,41 @@ function ListingStudioInner() {
 
   const submitEventTicket = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setCreatedListing(null);
-    if (Object.keys(eventValidation).length > 0) {
-      setError(Object.values(eventValidation)[0]);
-      return;
-    }
-    if (!evEvidenceFile && evEvidencePath.trim().length < 3) {
-      setError("Attach a Private Evidence file or enter a sealed storage reference path.");
-      return;
-    }
+    if (!beginSubmit(eventValidation)) return;
     setSubmitting(true);
     try {
-      let res: { listing: Listing };
-      if (evEvidenceFile) {
-        const fd = new FormData();
-        fd.append("category", "event_ticket");
-        fd.append("title", evTitle.trim());
-        fd.append("description", evDesc.trim());
-        fd.append("location_id", locationId);
-        fd.append("image_url", evImagePreset);
-        fd.append("original_price_minor", String(bdtToMinor(evOriginalBdt)));
-        fd.append("sale_price_minor", String(bdtToMinor(evSaleBdt)));
-        fd.append("sales_cutoff_at", new Date(evSalesCutoff).toISOString());
-        if (selectedEventId) fd.append("event_id", selectedEventId);
-        fd.append("issuer_name", evIssuerName.trim());
-        fd.append("event_name", evEventName.trim());
-        fd.append("venue_name", evVenueName.trim());
-        fd.append("event_start_at", new Date(evStartAt).toISOString());
-        fd.append("seat_or_tier", evSeatOrTier.trim());
-        fd.append("transfer_deadline_at", new Date(evTransferDeadline).toISOString());
-        fd.append("permitted_handover_method", evHandoverMethod.trim());
-        fd.append("canonical_reference", evCanonicalRef.trim());
-        fd.append("evidence_type", "event_ticket_proof");
-        fd.append("evidence_storage_path", evEvidencePath.trim() || `entitlements/${evEvidenceFile.name}`);
-        if (evEvidenceNote.trim()) fd.append("evidence_summary_note", evEvidenceNote.trim());
-        fd.append("evidence_file", evEvidenceFile);
-        res = await apiFetch<{ listing: Listing }>("/api/listings", {
-          method: "POST",
-          body: fd,
-        });
-      } else {
-        res = await apiFetch<{ listing: Listing }>("/api/listings", {
-          method: "POST",
-          json: {
-            category: "event_ticket",
-            title: evTitle.trim(),
-            description: evDesc.trim() || null,
-            location_id: Number(locationId),
-            image_url: evImagePreset,
-            original_price_minor: bdtToMinor(evOriginalBdt),
-            sale_price_minor: bdtToMinor(evSaleBdt),
-            sales_cutoff_at: new Date(evSalesCutoff).toISOString(),
-            event_id: selectedEventId ? Number(selectedEventId) : null,
-            issuer_name: evIssuerName.trim(),
-            event_name: evEventName.trim(),
-            venue_name: evVenueName.trim(),
-            event_start_at: new Date(evStartAt).toISOString(),
-            seat_or_tier: evSeatOrTier.trim(),
-            transfer_deadline_at: new Date(evTransferDeadline).toISOString(),
-            permitted_handover_method: evHandoverMethod.trim(),
-            canonical_reference: evCanonicalRef.trim(),
-            evidence_type: "event_ticket_proof",
-            evidence_storage_path: evEvidencePath.trim(),
-            evidence_summary_note: evEvidenceNote.trim() || null,
-          },
-        });
-      }
-      setCreatedListing(res.listing);
+      await sendListing(
+        {
+          category: "event_ticket",
+          title: evTitle.trim(),
+          description: evDesc.trim(),
+          location_id: locationId,
+          image_url: evImagePreset,
+          original_price_minor: String(bdtToMinor(evOriginalBdt)),
+          sale_price_minor: String(bdtToMinor(evSaleBdt)),
+          sales_cutoff_at: toIso(evSalesCutoff),
+          event_id: selectedEventId,
+          issuer_name: evIssuerName.trim(),
+          event_name: evEventName.trim(),
+          venue_name: evVenueName.trim(),
+          event_start_at: toIso(evStartAt),
+          seat_or_tier: evSeatOrTier.trim(),
+          transfer_deadline_at: toIso(evTransferDeadline),
+          permitted_handover_method: evHandoverMethod.trim(),
+          canonical_reference: evCanonicalRef.trim(),
+          evidence_type: "event_ticket_proof",
+          evidence_summary_note: evEvidenceNote.trim(),
+        },
+        { evidence_file: evEvidenceFile }
+      );
+      setEvTitle("");
+      setEvSeatOrTier("");
       setEvCanonicalRef("");
       setEvEvidenceFile(null);
+      setEvEvidenceNote("");
       await loadMetadata();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to submit Event Ticket for review.");
+      setError(err instanceof ApiError ? err.message : "Could not submit this event ticket.");
     } finally {
       setSubmitting(false);
     }
@@ -557,84 +591,44 @@ function ListingStudioInner() {
 
   const submitBusTicket = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setCreatedListing(null);
-    if (Object.keys(busValidation).length > 0) {
-      setError(Object.values(busValidation)[0]);
-      return;
-    }
-    if (!busEvidenceFile && busEvidencePath.trim().length < 3) {
-      setError("Attach a Private PNR Evidence file or enter a sealed storage reference path.");
-      return;
-    }
+    if (!beginSubmit(busValidation)) return;
     setSubmitting(true);
     try {
-      const computedTitle =
-        busTitle.trim() ||
-        `${busOperator} ${busOrigin} → ${busDestination} · Seat ${busSeatNumber}`;
-      let res: { listing: Listing };
-      if (busEvidenceFile) {
-        const fd = new FormData();
-        fd.append("category", "bus_ticket");
-        fd.append("title", computedTitle);
-        fd.append("description", busDesc.trim());
-        fd.append("location_id", locationId);
-        fd.append("original_price_minor", String(bdtToMinor(busOriginalBdt)));
-        fd.append("sale_price_minor", String(bdtToMinor(busSaleBdt)));
-        fd.append("sales_cutoff_at", new Date(busSalesCutoff).toISOString());
-        fd.append("operator_name", busOperator.trim());
-        fd.append("coach_number", busCoachNumber.trim());
-        fd.append("origin_city", busOrigin.trim());
-        fd.append("destination_city", busDestination.trim());
-        fd.append("boarding_point", busBoardingPoint.trim());
-        fd.append("departure_at", new Date(busDepartureAt).toISOString());
-        fd.append("coach_class", busCoachClass);
-        fd.append("seat_number", busSeatNumber.trim());
-        fd.append("transfer_deadline_at", new Date(busTransferDeadline).toISOString());
-        fd.append("permitted_handover_method", busHandoverMethod.trim());
-        fd.append("canonical_reference", busCanonicalPnr.trim());
-        fd.append("evidence_type", "bus_pnr_booking_proof");
-        fd.append("evidence_storage_path", busEvidencePath.trim() || `entitlements/${busEvidenceFile.name}`);
-        if (busEvidenceNote.trim()) fd.append("evidence_summary_note", busEvidenceNote.trim());
-        fd.append("evidence_file", busEvidenceFile);
-        res = await apiFetch<{ listing: Listing }>("/api/listings", {
-          method: "POST",
-          body: fd,
-        });
-      } else {
-        res = await apiFetch<{ listing: Listing }>("/api/listings", {
-          method: "POST",
-          json: {
-            category: "bus_ticket",
-            title: computedTitle,
-            description: busDesc.trim() || null,
-            location_id: Number(locationId),
-            original_price_minor: bdtToMinor(busOriginalBdt),
-            sale_price_minor: bdtToMinor(busSaleBdt),
-            sales_cutoff_at: new Date(busSalesCutoff).toISOString(),
-            operator_name: busOperator.trim(),
-            coach_number: busCoachNumber.trim(),
-            origin_city: busOrigin.trim(),
-            destination_city: busDestination.trim(),
-            boarding_point: busBoardingPoint.trim(),
-            departure_at: new Date(busDepartureAt).toISOString(),
-            coach_class: busCoachClass,
-            seat_number: busSeatNumber.trim(),
-            transfer_deadline_at: new Date(busTransferDeadline).toISOString(),
-            permitted_handover_method: busHandoverMethod.trim(),
-            canonical_reference: busCanonicalPnr.trim(),
-            evidence_type: "bus_pnr_booking_proof",
-            evidence_storage_path: busEvidencePath.trim(),
-            evidence_summary_note: busEvidenceNote.trim() || null,
-          },
-        });
-      }
-      setCreatedListing(res.listing);
+      await sendListing(
+        {
+          category: "bus_ticket",
+          title:
+            busTitle.trim() ||
+            `${busOperator.trim()} ${busOrigin.trim()} → ${busDestination.trim()} · Seat ${busSeatNumber.trim()}`,
+          description: busDesc.trim(),
+          location_id: locationId,
+          original_price_minor: String(bdtToMinor(busOriginalBdt)),
+          sale_price_minor: String(bdtToMinor(busSaleBdt)),
+          sales_cutoff_at: toIso(busSalesCutoff),
+          operator_name: busOperator.trim(),
+          coach_number: busCoachNumber.trim(),
+          origin_city: busOrigin.trim(),
+          destination_city: busDestination.trim(),
+          boarding_point: busBoardingPoint.trim(),
+          departure_at: toIso(busDepartureAt),
+          coach_class: busCoachClass,
+          seat_number: busSeatNumber.trim(),
+          transfer_deadline_at: toIso(busTransferDeadline),
+          permitted_handover_method: busHandoverMethod.trim(),
+          canonical_reference: busCanonicalPnr.trim(),
+          evidence_type: "bus_pnr_booking_proof",
+          evidence_summary_note: busEvidenceNote.trim(),
+        },
+        { evidence_file: busEvidenceFile }
+      );
+      setBusTitle("");
+      setBusSeatNumber("");
       setBusCanonicalPnr("");
       setBusEvidenceFile(null);
+      setBusEvidenceNote("");
       await loadMetadata();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to submit Bus Ticket for review.");
+      setError(err instanceof ApiError ? err.message : "Could not submit this bus ticket.");
     } finally {
       setSubmitting(false);
     }
@@ -642,8 +636,7 @@ function ListingStudioInner() {
 
   const submitTrainDraft = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setCreatedListing(null);
+    if (!beginSubmit(draftErrors(trainOriginalBdt, trainSaleBdt, trainDepartureAt))) return;
     setSubmitting(true);
     try {
       const res = await apiFetch<{ listing: Listing }>("/api/listings", {
@@ -655,14 +648,14 @@ function ListingStudioInner() {
           location_id: Number(locationId),
           original_price_minor: bdtToMinor(trainOriginalBdt),
           sale_price_minor: bdtToMinor(trainSaleBdt),
-          sales_cutoff_at: new Date(trainDepartureAt).toISOString(),
+          sales_cutoff_at: toIso(trainDepartureAt),
           listing_status: "draft",
           payload_json: {
             train_service: trainService.trim(),
             origin_station: trainOrigin.trim(),
             destination_station: trainDest.trim(),
             coach_and_seat: trainCoachClass.trim(),
-            departure_at: new Date(trainDepartureAt).toISOString(),
+            departure_at: toIso(trainDepartureAt),
             passenger_nid_restriction: "Bangladesh Railway Mandatory NID / Birth Registration Match",
           },
           compliance_note:
@@ -672,7 +665,7 @@ function ListingStudioInner() {
       setCreatedListing(res.listing);
       await loadMetadata();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to save Train Draft record.");
+      setError(err instanceof ApiError ? err.message : "Could not save this draft.");
     } finally {
       setSubmitting(false);
     }
@@ -680,8 +673,7 @@ function ListingStudioInner() {
 
   const submitCouponVoucherDraft = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setCreatedListing(null);
+    if (!beginSubmit(draftErrors(voucherOriginalBdt, voucherSaleBdt, voucherExpiry))) return;
     setSubmitting(true);
     try {
       const res = await apiFetch<{ listing: Listing }>("/api/listings", {
@@ -693,7 +685,7 @@ function ListingStudioInner() {
           location_id: Number(locationId),
           original_price_minor: bdtToMinor(voucherOriginalBdt),
           sale_price_minor: bdtToMinor(voucherSaleBdt),
-          sales_cutoff_at: new Date(voucherExpiry).toISOString(),
+          sales_cutoff_at: toIso(voucherExpiry),
           listing_status: "draft",
           payload_json: {
             issuer_merchant: voucherIssuer.trim(),
@@ -701,7 +693,7 @@ function ListingStudioInner() {
             minimum_spend_bdt: Number(voucherMinSpend || 0),
             usage_terms: voucherUsageType,
             evidenced_balance_or_uses: voucherBalanceOrUses.trim(),
-            validity_end_at: new Date(voucherExpiry).toISOString(),
+            validity_end_at: toIso(voucherExpiry),
           },
           compliance_note:
             "Saved as Draft-Only merchant entitlement record; live publication is disabled.",
@@ -709,9 +701,10 @@ function ListingStudioInner() {
       });
       setCreatedListing(res.listing);
       setVoucherTitle("");
+      setVoucherDesc("");
       await loadMetadata();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to save Draft-Only entitlement.");
+      setError(err instanceof ApiError ? err.message : "Could not save this draft.");
     } finally {
       setSubmitting(false);
     }
@@ -719,19 +712,20 @@ function ListingStudioInner() {
 
   return (
     <SellerShell
-      title="Multi-Category Listing Studio"
-      subtitle="Publish live multi-unit Dhaka food rescue lots, submit Event & Intercity Bus tickets for Admin Eligibility Review, or save compliant Draft-Only records."
+      title="New listing"
+      subtitle="Food goes live as soon as you publish. Event and bus tickets are checked by an administrator first. All times are Bangladesh time."
     >
       {/* Category Tab Bar matching Stitch 07 & Figma 06 */}
       <div className="rounded-2xl border border-[#E5E0D6] bg-white p-3.5">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             <span className="mr-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#667085]">
-              LIVE VERIFIED CATEGORIES
+              Sell
             </span>
             <button
               type="button"
               onClick={() => setActiveTab("food")}
+              aria-pressed={activeTab === "food"}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "food"
                   ? "border-[#162040] bg-[#162040] text-white"
@@ -739,12 +733,13 @@ function ListingStudioInner() {
               }`}
             >
               <UtensilsCrossed className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Food Lot (Live Publish)</span>
+              <span>Food</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab("event_ticket")}
+              aria-pressed={activeTab === "event_ticket"}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "event_ticket"
                   ? "border-[#162040] bg-[#162040] text-white"
@@ -752,12 +747,13 @@ function ListingStudioInner() {
               }`}
             >
               <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Event Ticket (Admin Review)</span>
+              <span>Event ticket</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab("bus_ticket")}
+              aria-pressed={activeTab === "bus_ticket"}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "bus_ticket"
                   ? "border-[#162040] bg-[#162040] text-white"
@@ -765,30 +761,32 @@ function ListingStudioInner() {
               }`}
             >
               <Bus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Intercity Bus (Admin Review)</span>
+              <span>Bus ticket</span>
             </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 border-t border-[#E5E0D6] pt-3 xl:border-l xl:border-t-0 xl:pl-4 xl:pt-0">
             <span className="mr-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#667085]">
-              DRAFT-ONLY
+              Save as draft only
             </span>
             <button
               type="button"
               onClick={() => setActiveTab("train_ticket")}
+              aria-pressed={activeTab === "train_ticket"}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "train_ticket"
-                  ? "border-[#E6484D] bg-[#E6484D] text-white"
-                  : "border-[#E6484D]/45 bg-[#FDECEC] text-[#B9282E] hover:bg-[#FBD8D8]"
+                  ? "border-[#DC2626] bg-[#DC2626] text-white"
+                  : "border-[#DC2626]/45 bg-[#FDECEC] text-[#B91C1C] hover:bg-[#FBD8D8]"
               }`}
             >
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Train Ticket (NID Lock)</span>
+              <span>Train ticket</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab("coupon_voucher")}
+              aria-pressed={activeTab === "coupon_voucher"}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "coupon_voucher"
                   ? "border-[#162040] bg-[#162040] text-white"
@@ -796,30 +794,47 @@ function ListingStudioInner() {
               }`}
             >
               <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Coupons &amp; Vouchers (Draft)</span>
+              <span>Coupon or voucher</span>
             </button>
           </div>
         </div>
       </div>
 
-      {error && <ErrorBanner title="Submission Validation Issue" message={error} className="mt-5" />}
+      {error && <ErrorBanner title="Please check your listing" message={error} className="mt-5" />}
+      {!canSellHere && (
+        <div className="mt-5 rounded-xl border border-[#C97A10]/45 bg-[#FEF6E6] p-4 text-sm text-[#713F12]">
+          <p className="font-semibold text-[#8A5106]">Your account cannot list this type yet</p>
+          <p className="mt-1 text-xs">
+            {activeTab === "food"
+              ? "Only verified food businesses can sell surplus food."
+              : "Turn on ticket reselling or complete business verification to sell tickets."}
+          </p>
+          <Link
+            href="/seller-apply"
+            className="mt-3 inline-flex items-center rounded-lg bg-[#162040] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1E2954]"
+          >
+            Apply now
+          </Link>
+        </div>
+      )}
       {createdListing && (
         <SuccessToast
           title={
             createdListing.listing_status === "published"
-              ? `Published Live — ${createdListing.title}`
+              ? `${createdListing.title} is live`
               : createdListing.listing_status === "pending_review"
-                ? `Submitted to Admin Eligibility Desk — ${createdListing.title}`
-                : `Saved Draft-Only Record — ${createdListing.title}`
+                ? `${createdListing.title} was sent for review`
+                : `${createdListing.title} was saved as a draft`
           }
           message={
             createdListing.listing_status === "published"
-              ? `Multi-unit stock (${createdListing.total_units} units) is now live on the Dhaka marketplace.`
+              ? `Buyers can now reserve ${createdListing.total_units} unit${createdListing.total_units === 1 ? "" : "s"}.`
               : createdListing.listing_status === "pending_review"
-                ? "Private evidence is sealed in the private-evidence bucket awaiting Admin Eligibility Review."
-                : "Record stored privately in Draft state. Publication remains blocked."
+                ? "An administrator will check your proof. You will get a notification with the result."
+                : createdListing.category === "food"
+                  ? "You can publish it from your dashboard when you are ready."
+                  : "Only you can see it. This type of ticket cannot go on sale."
           }
-          code={`LISTING #${createdListing.id} · STATUS: ${createdListing.listing_status.toUpperCase()}`}
           onDismiss={() => setCreatedListing(null)}
           className="mt-5"
         />
@@ -834,39 +849,17 @@ function ListingStudioInner() {
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E0D6] pb-4">
                 <div>
                   <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#0B7A57]">
-                    PUBLISH SURPLUS FOOD LOT
+                    Surplus food
                   </p>
                   <h2 className="mt-0.5 font-display text-xl font-bold text-[#162040]">
-                    New Multi-Unit Food Rescue Lot
+                    What are you selling?
                   </h2>
                   <p className="mt-0.5 text-xs text-[#667085]">
-                    All timestamps in Asia/Dhaka (+06:00). Independent sale_units lock atomically
-                    per buyer hold.
+                    Each unit is sold separately, so several buyers can share one listing.
                   </p>
                 </div>
-                <span className="rounded-full border border-[#0B7A57]/30 bg-[#E9F7F1] px-3 py-1 font-mono text-xs font-semibold text-[#0B7A57]">
-                  Live Food
-                </span>
-              </div>
 
-              {!canPublishFood && (
-                <div className="mt-4 rounded-xl border border-[#C97A10]/45 bg-[#FEF6E6] p-4 text-sm text-[#713F12]">
-                  <p className="font-semibold text-[#8A5106]">
-                    Commercial Food Business KYC Required
-                  </p>
-                  <p className="mt-1 text-xs">
-                    Only verified <code className="font-mono">food_business</code> accounts may
-                    publish surplus food lots. You can submit Event or Intercity Bus tickets on
-                    the adjacent tabs or apply for Food Business KYC.
-                  </p>
-                  <Link
-                    href="/seller-apply"
-                    className="mt-2.5 inline-flex items-center rounded-lg bg-[#162040] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1E2954]"
-                  >
-                    Apply for Food Business KYC
-                  </Link>
-                </div>
-              )}
+              </div>
 
               <div className="mt-5 space-y-5">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -892,7 +885,7 @@ function ListingStudioInner() {
                       htmlFor="food-cat"
                       className="block text-sm font-semibold text-[#162040]"
                     >
-                      Food Sub-Category *
+                      Type of food *
                     </label>
                     <select
                       id="food-cat"
@@ -914,7 +907,7 @@ function ListingStudioInner() {
                     htmlFor="food-desc"
                     className="block text-sm font-semibold text-[#162040]"
                   >
-                    Lot Contents &amp; Freshness Note
+                    What is included?
                   </label>
                   <textarea
                     id="food-desc"
@@ -932,7 +925,7 @@ function ListingStudioInner() {
                       htmlFor="food-loc"
                       className="block text-sm font-semibold text-[#162040]"
                     >
-                      Dhaka / City Area *
+                      City and area *
                     </label>
                     <select
                       id="food-loc"
@@ -952,12 +945,13 @@ function ListingStudioInner() {
                       htmlFor="food-addr"
                       className="block text-sm font-semibold text-[#162040]"
                     >
-                      Pickup Counter Address *
+                      Pickup address *
                     </label>
                     <input
                       id="food-addr"
                       type="text"
                       required
+                      placeholder="e.g., House 12, Road 27, Dhanmondi"
                       value={foodPickupAddress}
                       onChange={(e) => setFoodPickupAddress(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 text-sm focus:border-[#162040] focus:bg-white focus:outline-none"
@@ -983,14 +977,14 @@ function ListingStudioInner() {
                       onChange={(e) => setFoodOriginalBdt(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 font-mono text-sm tabular-nums focus:border-[#162040] focus:bg-white focus:outline-none"
                     />
-                    <InlineFieldError message={foodValidation.original} />
+                    <InlineFieldError message={foodOriginalBdt && foodValidation.original} />
                   </div>
                   <div>
                     <label
                       htmlFor="food-sale"
                       className="block text-xs font-semibold text-[#162040]"
                     >
-                      Base Sale (BDT) *
+                      Sale price (BDT) *
                     </label>
                     <input
                       id="food-sale"
@@ -1001,14 +995,14 @@ function ListingStudioInner() {
                       onChange={(e) => setFoodSaleBdt(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 font-mono text-sm font-semibold text-[#0B7A57] tabular-nums focus:border-[#162040] focus:bg-white focus:outline-none"
                     />
-                    <InlineFieldError message={foodValidation.sale} />
+                    <InlineFieldError message={foodSaleBdt && foodValidation.sale} />
                   </div>
                   <div>
                     <label
                       htmlFor="food-units"
                       className="block text-xs font-semibold text-[#162040]"
                     >
-                      Independent Units (1–20) *
+                      Units for sale (1–20) *
                     </label>
                     <input
                       id="food-units"
@@ -1019,13 +1013,14 @@ function ListingStudioInner() {
                       onChange={(e) => setFoodUnitCount(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 font-mono text-sm tabular-nums focus:border-[#162040] focus:bg-white focus:outline-none"
                     />
+                    <InlineFieldError message={foodValidation.units} />
                   </div>
                   <div>
                     <label
                       htmlFor="food-portions"
                       className="block text-xs font-semibold text-[#162040]"
                     >
-                      Portions / Unit *
+                      Portions per unit *
                     </label>
                     <input
                       id="food-portions"
@@ -1036,6 +1031,7 @@ function ListingStudioInner() {
                       onChange={(e) => setFoodPortions(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 font-mono text-sm tabular-nums focus:border-[#162040] focus:bg-white focus:outline-none"
                     />
+                    <InlineFieldError message={foodValidation.portions} />
                   </div>
                 </div>
 
@@ -1046,7 +1042,7 @@ function ListingStudioInner() {
                       htmlFor="food-end"
                       className="block text-xs font-semibold text-[#162040]"
                     >
-                      Pickup Deadline (+06:00) *
+                      Pickup deadline *
                     </label>
                     <input
                       id="food-end"
@@ -1055,7 +1051,7 @@ function ListingStudioInner() {
                       onChange={(e) => {
                         const val = e.target.value;
                         setFoodPickupEnd(val);
-                        if (new Date(val).getTime() > new Date(foodSuitability).getTime()) {
+                        if (toMs(val) > toMs(foodSuitability)) {
                           setFoodSuitability(val);
                         }
                       }}
@@ -1068,7 +1064,7 @@ function ListingStudioInner() {
                       htmlFor="food-cutoff"
                       className="block text-xs font-semibold text-[#162040]"
                     >
-                      Sales Cutoff (&lt;= Pickup Deadline) *
+                      Stop selling at *
                     </label>
                     <input
                       id="food-cutoff"
@@ -1084,7 +1080,7 @@ function ListingStudioInner() {
                       htmlFor="food-suitability"
                       className="block text-xs font-semibold text-[#162040]"
                     >
-                      Food Suitability Limit (&gt;= Pickup Deadline) *
+                      Safe to eat until *
                     </label>
                     <input
                       id="food-suitability"
@@ -1103,7 +1099,7 @@ function ListingStudioInner() {
                     <div className="flex items-center gap-2">
                       <Clock className="h-4 w-4 text-[#162040]" aria-hidden="true" />
                       <h3 className="text-sm font-bold text-[#162040]">
-                        Dynamic Time-Decay Discount Tiers
+                        Automatic price drops (optional)
                       </h3>
                     </div>
                     <button
@@ -1113,53 +1109,61 @@ function ListingStudioInner() {
                       className="inline-flex items-center gap-1 rounded-md border border-[#E5E0D6] bg-white px-2.5 py-1 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9] disabled:opacity-50 cursor-pointer"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Add Tier</span>
+                      <span>Add price drop</span>
                     </button>
                   </div>
                   <p className="mt-1 text-xs text-[#667085]">
-                    Server automatically steps down the unit price as remaining minutes before
-                    sales cutoff drop below each threshold; price freezes upon buyer hold.
+                    Lower the price as the time to stop selling gets closer. A buyer keeps the price
+                    they reserved at.
                   </p>
 
                   <div className="mt-3 space-y-2.5">
                     {discountTiers.map((tier, idx) => {
-                      const origMinor = bdtToMinor(foodOriginalBdt);
-                      const pct = Number(tier.discount_percent || 0);
-                      const previewMinor = Math.max(
-                        100,
-                        Math.round(origMinor * (1 - pct / 100))
-                      );
+                      // Same calculation the server uses, at the moment this drop is active
+                      const previewMinor = computeActiveFoodPrice(
+                        bdtToMinor(foodSaleBdt),
+                        bdtToMinor(foodOriginalBdt),
+                        [
+                          {
+                            threshold_minutes: 1,
+                            discount_percent: Number(tier.discount_percent || 0),
+                          },
+                        ],
+                        new Date(0),
+                        0
+                      ).effective_price_minor;
+                      const hasPrices = bdtToMinor(foodSaleBdt) > 0 && !foodValidation.sale;
                       const dotColor =
                         idx === 0
                           ? "bg-[#0B7A57]"
                           : idx === 1
                             ? "bg-[#C97A10]"
-                            : "bg-[#E6484D]";
+                            : "bg-[#DC2626]";
                       return (
                         <div
                           key={tier.id}
                           className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E5E0D6] bg-white px-3 py-2"
                         >
                           <span className={`h-2 w-2 rounded-full ${dotColor}`} aria-hidden="true" />
-                          <span className="text-xs font-medium text-[#4B5563]">At &lt;=</span>
+                          <span className="text-xs font-medium text-[#4B5563]">In the last</span>
                           <input
                             type="number"
                             min={1}
                             max={10080}
-                            aria-label={`Tier ${idx + 1} threshold minutes`}
+                            aria-label={`Price drop ${idx + 1}: minutes before sales stop`}
                             value={tier.threshold_minutes}
                             onChange={(e) =>
                               updateTier(tier.id, "threshold_minutes", e.target.value)
                             }
                             className="w-20 rounded border border-[#E5E0D6] bg-[#FAF8F5] px-2 py-1 font-mono text-xs tabular-nums"
                           />
-                          <span className="text-xs text-[#4B5563]">min left →</span>
+                          <span className="text-xs text-[#4B5563]">minutes:</span>
                           <input
                             type="number"
                             min={1}
                             max={99}
                             step="0.5"
-                            aria-label={`Tier ${idx + 1} discount percent`}
+                            aria-label={`Price drop ${idx + 1}: percent off the original price`}
                             value={tier.discount_percent}
                             onChange={(e) =>
                               updateTier(tier.id, "discount_percent", e.target.value)
@@ -1168,13 +1172,13 @@ function ListingStudioInner() {
                           />
                           <span className="text-xs text-[#4B5563]">% off</span>
                           <span className="ml-auto font-mono text-xs font-bold text-[#0B7A57] tabular-nums">
-                            {formatBDT(previewMinor)}
+                            {hasPrices ? formatBDT(previewMinor) : "—"}
                           </span>
                           <button
                             type="button"
                             onClick={() => removeTier(tier.id)}
-                            aria-label="Remove discount tier"
-                            className="rounded p-1 text-[#667085] hover:bg-[#FDECEC] hover:text-[#B9282E] cursor-pointer"
+                            aria-label={`Remove price drop ${idx + 1}`}
+                            className="rounded p-1 text-[#667085] hover:bg-[#FDECEC] hover:text-[#B91C1C] cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -1188,7 +1192,7 @@ function ListingStudioInner() {
                 {/* Dietary Tags */}
                 <div>
                   <span className="block text-xs font-semibold text-[#162040]">
-                    Dietary &amp; Freshness Tags
+                    Food tags
                   </span>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {DIETARY_PRESETS.map((tag) => {
@@ -1198,6 +1202,7 @@ function ListingStudioInner() {
                           key={tag}
                           type="button"
                           onClick={() => toggleDietaryTag(tag)}
+                          aria-pressed={active}
                           className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                             active
                               ? "border-[#162040] bg-[#162040] text-white"
@@ -1214,7 +1219,7 @@ function ListingStudioInner() {
                 {/* Photo Picker (Preset local OR upload to public-media) */}
                 <div>
                   <span className="block text-sm font-semibold text-[#162040]">
-                    Lot Photography (Preset Gallery or Upload to public-media)
+                    Photo
                   </span>
                   <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-7">
                     {PRESET_FOOD_IMAGES.map((img) => {
@@ -1227,6 +1232,7 @@ function ListingStudioInner() {
                             setFoodImageFile(null);
                             setFoodImagePreset(img.path);
                           }}
+                          aria-pressed={selected}
                           className={`group overflow-hidden rounded-lg border text-left transition-all cursor-pointer ${
                             selected
                               ? "border-[#162040] ring-2 ring-[#162040]/25"
@@ -1251,17 +1257,17 @@ function ListingStudioInner() {
                       <ImageIcon className="h-4 w-4 text-[#162040]" aria-hidden="true" />
                       <span>
                         {foodImageFile
-                          ? `Selected upload: ${foodImageFile.name}`
-                          : `Using preset: ${foodImagePreset}`}
+                          ? `Your photo: ${foodImageFile.name}`
+                          : "Using the sample photo selected above. A real photo sells better."}
                       </span>
                     </div>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E5E0D6] bg-white px-3 py-1.5 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9]">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E5E0D6] bg-white px-3 py-1.5 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9] focus-within:ring-2 focus-within:ring-[#162040]">
                       <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Upload Custom Photo</span>
+                      <span>Upload a photo (up to 4 MB)</span>
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp,image/avif"
-                        onChange={(e) => setFoodImageFile(e.target.files?.[0] ?? null)}
+                        onChange={(e) => chooseFile(e, setFoodImageFile)}
                         className="sr-only"
                       />
                     </label>
@@ -1272,21 +1278,21 @@ function ListingStudioInner() {
                 <div className="flex flex-wrap items-center gap-3 border-t border-[#E5E0D6] pt-5">
                   <button
                     type="button"
-                    disabled={submitting || !canPublishFood || !foodTitle.trim()}
+                    disabled={submitting || !canSellHere}
                     onClick={() => void submitFoodListing("published")}
                     className="inline-flex items-center gap-2 rounded-lg bg-[#162040] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E2954] disabled:opacity-50 cursor-pointer"
                   >
                     <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                    <span>{submitting ? "Publishing..." : "Publish Food Lot Live"}</span>
+                    <span>{submitting ? "Publishing..." : "Publish"}</span>
                   </button>
                   <button
                     type="button"
-                    disabled={submitting || !canPublishFood || !foodTitle.trim()}
+                    disabled={submitting || !canSellHere}
                     onClick={() => void submitFoodListing("draft")}
                     className="inline-flex items-center gap-2 rounded-lg border border-[#E5E0D6] bg-white px-5 py-2.5 text-sm font-semibold text-[#162040] transition-colors hover:bg-[#F2EFE9] disabled:opacity-50 cursor-pointer"
                   >
                     <FileEdit className="h-4 w-4" aria-hidden="true" />
-                    <span>Save as Draft</span>
+                    <span>Save as draft</span>
                   </button>
                 </div>
               </div>
@@ -1301,18 +1307,17 @@ function ListingStudioInner() {
             >
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E0D6] pb-4">
                 <div>
-                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#C97A10]">
-                    EVENT TICKET SUBMISSION
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8A5106]">
+                    Event ticket
                   </p>
                   <h2 className="mt-0.5 font-display text-xl font-bold text-[#162040]">
-                    Submit Event Ticket for Admin Eligibility Review
+                    Tell us about the ticket
                   </h2>
                   <p className="mt-0.5 text-xs text-[#667085]">
-                    Creates 1 verified ticket unit in Pending Review. Canonical ticket serial is
-                    hashed server-side to block duplicates.
+                    An administrator checks your proof before the ticket goes on sale.
                   </p>
                 </div>
-                <StatusBadge status="pending_review" label="Requires Admin Review" />
+                <StatusBadge status="pending_review" label="Needs review" />
               </div>
 
               <div className="mt-5 space-y-4">
@@ -1323,14 +1328,14 @@ function ListingStudioInner() {
                       htmlFor="ev-select"
                       className="text-xs font-bold uppercase tracking-wider text-[#162040]"
                     >
-                      Link to Registered Dhaka Event (Optional)
+                      Choose an event (optional)
                     </label>
                     <Link
                       href="/seller/events/new"
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B7A57] hover:underline"
                     >
                       <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Organizers: Create New Event</span>
+                      <span>Organizers: add an event</span>
                     </Link>
                   </div>
                   <select
@@ -1339,7 +1344,7 @@ function ListingStudioInner() {
                     onChange={(e) => setSelectedEventId(e.target.value)}
                     className="mt-2 w-full rounded-lg border border-[#E5E0D6] bg-white px-3 py-2 text-sm text-[#162040]"
                   >
-                    <option value="">— Custom / External Event Ticket —</option>
+                    <option value="">Not in this list</option>
                     {events.map((ev) => (
                       <option key={ev.id} value={ev.id}>
                         {ev.event_name} · {ev.venue_name} ({formatDhakaTime(ev.event_start_at)})
@@ -1365,12 +1370,13 @@ function ListingStudioInner() {
                   </div>
                   <div>
                     <label htmlFor="ev-issuer" className="block text-sm font-semibold text-[#162040]">
-                      Event Issuer / Organizer *
+                      Organizer or ticket issuer *
                     </label>
                     <input
                       id="ev-issuer"
                       type="text"
                       required
+                      placeholder="Name printed on the ticket"
                       value={evIssuerName}
                       onChange={(e) => setEvIssuerName(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 text-sm focus:border-[#162040] focus:bg-white focus:outline-none"
@@ -1415,6 +1421,7 @@ function ListingStudioInner() {
                       id="ev-seat"
                       type="text"
                       required
+                      placeholder="e.g., Zone A, Row 4, Seat 12"
                       value={evSeatOrTier}
                       onChange={(e) => setEvSeatOrTier(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 font-mono text-xs focus:border-[#162040] focus:bg-white focus:outline-none"
@@ -1467,14 +1474,14 @@ function ListingStudioInner() {
                       onChange={(e) => setEvSaleBdt(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 font-mono text-sm font-semibold text-[#0B7A57] tabular-nums"
                     />
-                    <InlineFieldError message={eventValidation.sale} />
+                    <InlineFieldError message={evSaleBdt && eventValidation.sale} />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div>
                     <label htmlFor="ev-start" className="block text-xs font-semibold text-[#162040]">
-                      Event Start (+06:00) *
+                      Event starts *
                     </label>
                     <input
                       id="ev-start"
@@ -1484,10 +1491,11 @@ function ListingStudioInner() {
                       onChange={(e) => setEvStartAt(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-2.5 py-2 font-mono text-xs"
                     />
+                    <InlineFieldError message={eventValidation.start} />
                   </div>
                   <div>
                     <label htmlFor="ev-td" className="block text-xs font-semibold text-[#162040]">
-                      Transfer Deadline *
+                      Hand over by *
                     </label>
                     <input
                       id="ev-td"
@@ -1501,7 +1509,7 @@ function ListingStudioInner() {
                   </div>
                   <div>
                     <label htmlFor="ev-cutoff" className="block text-xs font-semibold text-[#162040]">
-                      Sales Cutoff *
+                      Stop selling at *
                     </label>
                     <input
                       id="ev-cutoff"
@@ -1517,12 +1525,13 @@ function ListingStudioInner() {
 
                 <div>
                   <label htmlFor="ev-method" className="block text-xs font-semibold text-[#162040]">
-                    Issuer-Permitted Handover Method *
+                    How will the ticket be handed over? *
                   </label>
                   <input
                     id="ev-method"
                     type="text"
                     required
+                    placeholder="e.g., Organizer changes the name at the gate desk"
                     value={evHandoverMethod}
                     onChange={(e) => setEvHandoverMethod(e.target.value)}
                     className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2 text-sm"
@@ -1533,12 +1542,12 @@ function ListingStudioInner() {
                 <div className="rounded-xl border border-[#162040]/25 bg-[#162040] p-4 text-white">
                   <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
                     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Sealed Private Evidence Vault (Never Public)</span>
+                    <span>Private proof, seen only by administrators</span>
                   </div>
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label htmlFor="ev-ref" className="block text-xs font-semibold text-white/90">
-                        Canonical Ticket Serial / Reference *
+                        Ticket serial or reference *
                       </label>
                       <input
                         id="ev-ref"
@@ -1550,36 +1559,22 @@ function ListingStudioInner() {
                         className="mt-1 w-full rounded-lg border border-white/20 bg-white/10 px-3 py-2 font-mono text-xs text-white placeholder:text-white/50 focus:border-white focus:outline-none"
                       />
                       <p className="mt-1 text-[11px] text-white/70">
-                        Normalized &amp; hashed for duplicate resale blocking.
+                        Used to stop the same ticket being sold twice.
                       </p>
                     </div>
                     <div>
-                      <label htmlFor="ev-evpath" className="block text-xs font-semibold text-white/90">
-                        Private Receipt / PDF Proof Path *
-                      </label>
-                      <input
-                        id="ev-evpath"
-                        type="text"
-                        value={evEvidencePath}
-                        onChange={(e) => setEvEvidencePath(e.target.value)}
-                        placeholder="e.g., entitlements/event-receipt-0412.pdf"
-                        className="mt-1 w-full rounded-lg border border-white/20 bg-white/10 px-3 py-2 font-mono text-xs text-white placeholder:text-white/50 focus:border-white focus:outline-none"
-                      />
-                      <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/25">
+                      <p className="text-xs font-semibold text-white/90">
+                        Ticket or receipt (PDF, JPG, PNG or WebP, up to 4 MB) *
+                      </p>
+                      <label className="mt-1 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9] focus-within:ring-2 focus-within:ring-[#FDE68A]">
                         <Upload className="h-3 w-3" aria-hidden="true" />
-                        <span>
-                          {evEvidenceFile
-                            ? `File: ${evEvidenceFile.name}`
-                            : "Upload Proof (PDF/JPG/PNG ≤ 10MB)"}
+                        <span className="truncate">
+                          {evEvidenceFile ? evEvidenceFile.name : "Choose file"}
                         </span>
                         <input
                           type="file"
                           accept="image/jpeg,image/png,image/webp,application/pdf"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0] ?? null;
-                            setEvEvidenceFile(f);
-                            if (f && !evEvidencePath) setEvEvidencePath(`entitlements/${f.name}`);
-                          }}
+                          onChange={(e) => chooseFile(e, setEvEvidenceFile)}
                           className="sr-only"
                         />
                       </label>
@@ -1587,7 +1582,7 @@ function ListingStudioInner() {
                   </div>
                   <div className="mt-3">
                     <label htmlFor="ev-evnote" className="block text-xs font-semibold text-white/90">
-                      Reviewer Note (Transfer Policy Evidence)
+                      Note for the reviewer (optional)
                     </label>
                     <input
                       id="ev-evnote"
@@ -1603,7 +1598,7 @@ function ListingStudioInner() {
                 {/* Preset Event Cover */}
                 <div>
                   <span className="block text-xs font-semibold text-[#162040]">
-                    Event Cover Artwork
+                    Cover picture
                   </span>
                   <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
                     {PRESET_EVENT_IMAGES.map((img) => (
@@ -1611,6 +1606,7 @@ function ListingStudioInner() {
                         key={img.path}
                         type="button"
                         onClick={() => setEvImagePreset(img.path)}
+                        aria-pressed={evImagePreset === img.path}
                         className={`overflow-hidden rounded-lg border text-left cursor-pointer ${
                           evImagePreset === img.path
                             ? "border-[#162040] ring-2 ring-[#162040]/25"
@@ -1629,14 +1625,14 @@ function ListingStudioInner() {
 
                 <div>
                   <label htmlFor="ev-desc" className="block text-xs font-semibold text-[#162040]">
-                    Public Listing Description (Do NOT include ticket codes here)
+                    Description buyers will see (do not include the ticket code)
                   </label>
                   <textarea
                     id="ev-desc"
                     rows={2}
                     value={evDesc}
                     onChange={(e) => setEvDesc(e.target.value)}
-                    placeholder="Share seat sightline or handover counter instructions without revealing private ticket codes."
+                    placeholder="e.g., Good view of the stage, seated section."
                     className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-sm"
                   />
                 </div>
@@ -1644,12 +1640,12 @@ function ListingStudioInner() {
                 <div className="flex justify-end border-t border-[#E5E0D6] pt-4">
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || !canSellHere}
                     className="inline-flex items-center gap-2 rounded-lg bg-[#162040] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#1E2954] disabled:opacity-60 cursor-pointer"
                   >
                     <Ticket className="h-4 w-4" aria-hidden="true" />
                     <span>
-                      {submitting ? "Submitting for Review..." : "Submit Event Ticket for Admin Review"}
+                      {submitting ? "Sending..." : "Send for review"}
                     </span>
                   </button>
                 </div>
@@ -1665,24 +1661,23 @@ function ListingStudioInner() {
             >
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E0D6] pb-4">
                 <div>
-                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#C97A10]">
-                    INTERCITY BUS TICKET SUBMISSION
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8A5106]">
+                    Bus ticket
                   </p>
                   <h2 className="mt-0.5 font-display text-xl font-bold text-[#162040]">
-                    Submit Intercity Bus Ticket for Admin Review
+                    Tell us about the trip
                   </h2>
                   <p className="mt-0.5 text-xs text-[#667085]">
-                    Verified Bangladesh intercity coach transfers via operator counter reassignment.
-                    PNR is hashed privately for duplicate protection.
+                    An administrator checks your proof before the seat goes on sale.
                   </p>
                 </div>
-                <StatusBadge status="pending_review" label="Requires Admin Review" />
+                <StatusBadge status="pending_review" label="Needs review" />
               </div>
 
               {/* Route Quick-Fill Strip */}
               <div className="mt-4">
                 <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#667085]">
-                  Quick-Fill Bangladesh Corridors
+                  Popular routes
                 </span>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {BUS_ROUTE_PRESETS.map((r) => (
@@ -1708,29 +1703,33 @@ function ListingStudioInner() {
                     <label htmlFor="bus-op" className="block text-sm font-semibold text-[#162040]">
                       Bus Operator *
                     </label>
-                    <select
+                    <input
                       id="bus-op"
+                      type="text"
+                      required
+                      minLength={2}
+                      list="bus-operators"
                       value={busOperator}
                       onChange={(e) => setBusOperator(e.target.value)}
+                      placeholder="e.g., Green Line Paribahan"
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
-                    >
+                    />
+                    <datalist id="bus-operators">
                       {BUS_OPERATORS.map((op) => (
-                        <option key={op} value={op}>
-                          {op}
-                        </option>
+                        <option key={op} value={op} />
                       ))}
-                    </select>
+                    </datalist>
                   </div>
                   <div>
                     <label htmlFor="bus-title" className="block text-sm font-semibold text-[#162040]">
-                      Listing Headline (Optional — auto-built if blank)
+                      Title (optional)
                     </label>
                     <input
                       id="bus-title"
                       type="text"
                       value={busTitle}
                       onChange={(e) => setBusTitle(e.target.value)}
-                      placeholder={`${busOperator} ${busOrigin} → ${busDestination} · Seat ${busSeatNumber}`}
+                      placeholder="Made from the trip details if left blank"
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
                     />
                   </div>
@@ -1775,6 +1774,7 @@ function ListingStudioInner() {
                       id="bus-coach"
                       type="text"
                       required
+                      placeholder="e.g., GL-408"
                       value={busCoachNumber}
                       onChange={(e) => setBusCoachNumber(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 font-mono text-xs"
@@ -1804,6 +1804,7 @@ function ListingStudioInner() {
                       id="bus-seat"
                       type="text"
                       required
+                      placeholder="e.g., B-4"
                       value={busSeatNumber}
                       onChange={(e) => setBusSeatNumber(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 font-mono text-xs"
@@ -1869,14 +1870,14 @@ function ListingStudioInner() {
                       onChange={(e) => setBusSaleBdt(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 font-mono text-sm font-semibold text-[#0B7A57] tabular-nums"
                     />
-                    <InlineFieldError message={busValidation.sale} />
+                    <InlineFieldError message={busSaleBdt && busValidation.sale} />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div>
                     <label htmlFor="bus-dep" className="block text-xs font-semibold text-[#162040]">
-                      Departure Time (+06:00) *
+                      Departs *
                     </label>
                     <input
                       id="bus-dep"
@@ -1886,10 +1887,11 @@ function ListingStudioInner() {
                       onChange={(e) => setBusDepartureAt(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-2.5 py-2 font-mono text-xs"
                     />
+                    <InlineFieldError message={busValidation.start} />
                   </div>
                   <div>
                     <label htmlFor="bus-td" className="block text-xs font-semibold text-[#162040]">
-                      Counter Transfer Cutoff *
+                      Hand over by *
                     </label>
                     <input
                       id="bus-td"
@@ -1903,7 +1905,7 @@ function ListingStudioInner() {
                   </div>
                   <div>
                     <label htmlFor="bus-cutoff" className="block text-xs font-semibold text-[#162040]">
-                      Sales Cutoff *
+                      Stop selling at *
                     </label>
                     <input
                       id="bus-cutoff"
@@ -1919,12 +1921,13 @@ function ListingStudioInner() {
 
                 <div>
                   <label htmlFor="bus-method" className="block text-xs font-semibold text-[#162040]">
-                    Counter Handover / Reassignment Method *
+                    How will the seat be handed over? *
                   </label>
                   <input
                     id="bus-method"
                     type="text"
                     required
+                    placeholder="e.g., Passenger name changed at the operator's counter"
                     value={busHandoverMethod}
                     onChange={(e) => setBusHandoverMethod(e.target.value)}
                     className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2 text-sm"
@@ -1935,12 +1938,12 @@ function ListingStudioInner() {
                 <div className="rounded-xl border border-[#162040]/25 bg-[#162040] p-4 text-white">
                   <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
                     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Private PNR Evidence Vault</span>
+                    <span>Private proof, seen only by administrators</span>
                   </div>
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label htmlFor="bus-pnr" className="block text-xs font-semibold text-white/90">
-                        Canonical Operator PNR Reference *
+                        Booking reference (PNR) *
                       </label>
                       <input
                         id="bus-pnr"
@@ -1952,36 +1955,22 @@ function ListingStudioInner() {
                         className="mt-1 w-full rounded-lg border border-white/20 bg-white/10 px-3 py-2 font-mono text-xs text-white placeholder:text-white/50 focus:border-white focus:outline-none"
                       />
                       <p className="mt-1 text-[11px] text-white/70">
-                        Duplicate PNR across active/held/sold seats is automatically blocked.
+                        Used to stop the same seat being sold twice.
                       </p>
                     </div>
                     <div>
-                      <label htmlFor="bus-evpath" className="block text-xs font-semibold text-white/90">
-                        Private Booking Slip / E-Ticket Path *
-                      </label>
-                      <input
-                        id="bus-evpath"
-                        type="text"
-                        value={busEvidencePath}
-                        onChange={(e) => setBusEvidencePath(e.target.value)}
-                        placeholder="e.g., entitlements/greenline-pnr-88412.pdf"
-                        className="mt-1 w-full rounded-lg border border-white/20 bg-white/10 px-3 py-2 font-mono text-xs text-white placeholder:text-white/50 focus:border-white focus:outline-none"
-                      />
-                      <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/25">
+                      <p className="text-xs font-semibold text-white/90">
+                        Ticket or booking slip (PDF, JPG, PNG or WebP, up to 4 MB) *
+                      </p>
+                      <label className="mt-1 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9] focus-within:ring-2 focus-within:ring-[#FDE68A]">
                         <Upload className="h-3 w-3" aria-hidden="true" />
-                        <span>
-                          {busEvidenceFile
-                            ? `File: ${busEvidenceFile.name}`
-                            : "Upload PNR Proof (PDF/JPG/PNG)"}
+                        <span className="truncate">
+                          {busEvidenceFile ? busEvidenceFile.name : "Choose file"}
                         </span>
                         <input
                           type="file"
                           accept="image/jpeg,image/png,image/webp,application/pdf"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0] ?? null;
-                            setBusEvidenceFile(f);
-                            if (f && !busEvidencePath) setBusEvidencePath(`entitlements/${f.name}`);
-                          }}
+                          onChange={(e) => chooseFile(e, setBusEvidenceFile)}
                           className="sr-only"
                         />
                       </label>
@@ -1989,7 +1978,7 @@ function ListingStudioInner() {
                   </div>
                   <div className="mt-3">
                     <label htmlFor="bus-evnote" className="block text-xs font-semibold text-white/90">
-                      Operator Policy Confirmation Note
+                      Note for the reviewer (optional)
                     </label>
                     <input
                       id="bus-evnote"
@@ -2004,14 +1993,14 @@ function ListingStudioInner() {
 
                 <div>
                   <label htmlFor="bus-desc" className="block text-xs font-semibold text-[#162040]">
-                    Public Trip Notes (Keep PNR Private)
+                    Notes buyers will see (do not include the PNR)
                   </label>
                   <textarea
                     id="bus-desc"
                     rows={2}
                     value={busDesc}
                     onChange={(e) => setBusDesc(e.target.value)}
-                    placeholder="e.g., Scania double-decker AC Business window seat. Handover verified at Arambagh counter."
+                    placeholder="e.g., Window seat on a Scania AC coach."
                     className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-sm"
                   />
                 </div>
@@ -2019,12 +2008,12 @@ function ListingStudioInner() {
                 <div className="flex justify-end border-t border-[#E5E0D6] pt-4">
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || !canSellHere}
                     className="inline-flex items-center gap-2 rounded-lg bg-[#162040] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#1E2954] disabled:opacity-60 cursor-pointer"
                   >
                     <Bus className="h-4 w-4" aria-hidden="true" />
                     <span>
-                      {submitting ? "Submitting Bus Ticket..." : "Submit Bus Ticket for Admin Review"}
+                      {submitting ? "Sending..." : "Send for review"}
                     </span>
                   </button>
                 </div>
@@ -2036,26 +2025,25 @@ function ListingStudioInner() {
           {activeTab === "train_ticket" && (
             <form
               onSubmit={submitTrainDraft}
-              className="rounded-2xl border border-[#E6484D]/45 bg-white p-6"
+              className="rounded-2xl border border-[#DC2626]/45 bg-white p-6"
             >
               {/* Prominent Signal Coral Compliance Banner */}
-              <div className="rounded-xl border border-[#E6484D] bg-[#FDECEC] p-4">
+              <div className="rounded-xl border border-[#DC2626] bg-[#FDECEC] p-4">
                 <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E6484D] text-white">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#DC2626] text-white">
                     <ShieldAlert className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#B9282E]">
-                      BANGLADESH RAILWAY MANDATORY NID PASSENGER VERIFICATION
+                    <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">
+                      Bangladesh Railway rule
                     </p>
                     <h2 className="mt-0.5 font-display text-lg font-bold text-[#162040]">
-                      Train Ticket Live Publication is Strictly Blocked
+                      Train tickets cannot be resold
                     </h2>
                     <p className="mt-1 text-xs leading-relaxed text-[#7F1D1D] sm:text-sm">
-                      Bangladesh Railway e-tickets bind every seat to the travelling passenger&apos;s
-                      NID or Birth Registration number with on-board identity verification and no
-                      authorized reassignment API. Train tickets are restricted to{" "}
-                      <strong>Draft-Only</strong> storage and cannot be published live.
+                      Every train ticket is tied to the passenger&apos;s NID or birth registration and
+                      checked on board. You can save the details as a draft, but it will never go on
+                      sale.
                     </p>
                   </div>
                 </div>
@@ -2065,12 +2053,13 @@ function ListingStudioInner() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="tr-title" className="block text-sm font-semibold text-[#162040]">
-                      Draft Record Title *
+                      Title *
                     </label>
                     <input
                       id="tr-title"
                       type="text"
                       required
+                      placeholder="e.g., Dhaka to Chattogram, Suborna Express"
                       value={trainTitle}
                       onChange={(e) => setTrainTitle(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
@@ -2084,6 +2073,7 @@ function ListingStudioInner() {
                       id="tr-service"
                       type="text"
                       required
+                      placeholder="e.g., Suborna Express (702)"
                       value={trainService}
                       onChange={(e) => setTrainService(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
@@ -2129,6 +2119,7 @@ function ListingStudioInner() {
                       id="tr-class"
                       type="text"
                       required
+                      placeholder="e.g., Snigdha, Coach KA, Seat 24"
                       value={trainCoachClass}
                       onChange={(e) => setTrainCoachClass(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-sm"
@@ -2199,7 +2190,7 @@ function ListingStudioInner() {
 
                 <div>
                   <label htmlFor="tr-desc" className="block text-xs font-semibold text-[#162040]">
-                    Compliance Note
+                    Notes (optional)
                   </label>
                   <textarea
                     id="tr-desc"
@@ -2213,23 +2204,21 @@ function ListingStudioInner() {
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E0D6] pt-5">
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || !canSellHere}
                     className="inline-flex items-center gap-2 rounded-lg bg-[#162040] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1E2954] disabled:opacity-60 cursor-pointer"
                   >
                     <TrainFront className="h-4 w-4" aria-hidden="true" />
-                    <span>{submitting ? "Saving Draft..." : "Save Draft-Only Train Record"}</span>
+                    <span>{submitting ? "Saving..." : "Save draft"}</span>
                   </button>
 
                   {/* Explicitly disabled Publish/Review button per SRS & Figma 06 */}
                   <button
                     type="button"
                     disabled
-                    aria-disabled="true"
-                    title="Blocked by Bangladesh Railway NID verification policy"
                     className="inline-flex items-center gap-2 rounded-lg border border-[#E5E0D6] bg-[#F2EFE9] px-5 py-2.5 text-sm font-semibold text-[#667085] cursor-not-allowed"
                   >
                     <Lock className="h-4 w-4" aria-hidden="true" />
-                    <span>Submit for Review / Publish Live (Blocked — NID)</span>
+                    <span>Publishing is not allowed</span>
                   </button>
                 </div>
               </div>
@@ -2247,11 +2236,11 @@ function ListingStudioInner() {
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#C97A10]" aria-hidden="true" />
                   <div>
                     <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#8A5106]">
-                      DRAFT-ONLY MERCHANT ENTITLEMENT
+                      Saved as a draft only
                     </p>
                     <p className="mt-1 text-xs text-[#713F12]">
-                      Coupons and Gift Vouchers are saved in draft storage. Live publication
-                      remains blocked until merchant balance-check APIs are approved.
+                      Coupons and vouchers cannot be sold yet, because we cannot check their balance
+                      with the shop.
                     </p>
                   </div>
                 </div>
@@ -2261,6 +2250,7 @@ function ListingStudioInner() {
                 <button
                   type="button"
                   onClick={() => setVoucherKind("coupon")}
+                  aria-pressed={voucherKind === "coupon"}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-semibold cursor-pointer ${
                     voucherKind === "coupon"
                       ? "border-[#162040] bg-[#162040] text-white"
@@ -2268,11 +2258,12 @@ function ListingStudioInner() {
                   }`}
                 >
                   <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Discount Coupon (Draft)</span>
+                  <span>Discount coupon</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setVoucherKind("voucher")}
+                  aria-pressed={voucherKind === "voucher"}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-semibold cursor-pointer ${
                     voucherKind === "voucher"
                       ? "border-[#162040] bg-[#162040] text-white"
@@ -2280,7 +2271,7 @@ function ListingStudioInner() {
                   }`}
                 >
                   <Gift className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Gift Voucher (Draft)</span>
+                  <span>Gift voucher</span>
                 </button>
               </div>
 
@@ -2288,7 +2279,7 @@ function ListingStudioInner() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="vc-title" className="block text-sm font-semibold text-[#162040]">
-                      Entitlement Title *
+                      Title *
                     </label>
                     <input
                       id="vc-title"
@@ -2298,8 +2289,8 @@ function ListingStudioInner() {
                       onChange={(e) => setVoucherTitle(e.target.value)}
                       placeholder={
                         voucherKind === "coupon"
-                          ? "e.g., Aarong ৳500 Festival Discount Coupon (Draft)"
-                          : "e.g., Shwapno ৳1,000 Stored Gift Voucher (Draft)"
+                          ? "e.g., Aarong ৳500 festival coupon"
+                          : "e.g., Shwapno ৳1,000 gift voucher"
                       }
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
                     />
@@ -2412,12 +2403,13 @@ function ListingStudioInner() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="vc-bal" className="block text-xs font-semibold text-[#162040]">
-                      Evidenced Balance / Remaining Uses *
+                      Balance or uses left *
                     </label>
                     <input
                       id="vc-bal"
                       type="text"
                       required
+                      placeholder="e.g., ৳500 left, 1 use"
                       value={voucherBalanceOrUses}
                       onChange={(e) => setVoucherBalanceOrUses(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-sm"
@@ -2444,14 +2436,14 @@ function ListingStudioInner() {
 
                 <div>
                   <label htmlFor="vc-desc" className="block text-xs font-semibold text-[#162040]">
-                    Eligibility &amp; Redemption Restrictions
+                    Conditions (optional)
                   </label>
                   <textarea
                     id="vc-desc"
                     rows={2}
                     value={voucherDesc}
                     onChange={(e) => setVoucherDesc(e.target.value)}
-                    placeholder="Record merchant restrictions, applicable outlets, and draft audit notes."
+                    placeholder="e.g., Valid at Gulshan and Dhanmondi outlets only."
                     className="mt-1.5 w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-sm"
                   />
                 </div>
@@ -2459,24 +2451,23 @@ function ListingStudioInner() {
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E0D6] pt-5">
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || !canSellHere}
                     className="inline-flex items-center gap-2 rounded-lg bg-[#162040] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1E2954] disabled:opacity-60 cursor-pointer"
                   >
                     <FileEdit className="h-4 w-4" aria-hidden="true" />
                     <span>
                       {submitting
-                        ? "Saving Draft..."
-                        : `Save Draft-Only ${voucherKind === "coupon" ? "Coupon" : "Gift Voucher"}`}
+                        ? "Saving..."
+                        : "Save draft"}
                     </span>
                   </button>
                   <button
                     type="button"
                     disabled
-                    aria-disabled="true"
                     className="inline-flex items-center gap-2 rounded-lg border border-[#E5E0D6] bg-[#F2EFE9] px-5 py-2.5 text-sm font-semibold text-[#667085] cursor-not-allowed"
                   >
                     <Lock className="h-4 w-4" aria-hidden="true" />
-                    <span>Live Publication Blocked</span>
+                    <span>Publishing is not available</span>
                   </button>
                 </div>
               </div>
@@ -2487,27 +2478,26 @@ function ListingStudioInner() {
         {/* Right Compliance Rail + My Recent Submissions matching Stitch 07 & Figma 06 */}
         <aside className="space-y-5 lg:col-span-4">
           {/* Bangladesh Railway NID Callout Card */}
-          <div className="rounded-2xl border border-[#E6484D]/40 bg-[#FDECEC]/65 p-5">
-            <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-[#B9282E]">
+          <div className="rounded-2xl border border-[#DC2626]/40 bg-[#FDECEC]/65 p-5">
+            <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">
               <TrainFront className="h-4 w-4" aria-hidden="true" />
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>TRAIN TICKETS · DRAFT-ONLY COMPLIANCE</span>
+              <span>Train tickets</span>
             </div>
             <h3 className="mt-2 font-display text-base font-bold text-[#162040]">
-              Bangladesh Railway NID Verification Restriction
+              Why can&apos;t I sell a train ticket?
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-[#7F1D1D]">
-              Bangladesh Railway enforces mandatory NID / Birth Registration matching between ticket
-              holder and boarding passenger. Live resale is blocked by platform policy, and train
-              records remain Draft-Only.
+              Bangladesh Railway checks that the NID or birth registration on the ticket matches the
+              passenger, so a train ticket cannot be passed to someone else.
             </p>
             <button
               type="button"
               onClick={() => setActiveTab("train_ticket")}
-              className="mt-3.5 inline-flex items-center gap-1.5 rounded-lg border border-[#E6484D]/40 bg-white px-3.5 py-2 text-xs font-semibold text-[#B9282E] hover:bg-[#FAF8F5] cursor-pointer"
+              className="mt-3.5 inline-flex items-center gap-1.5 rounded-lg border border-[#DC2626]/40 bg-white px-3.5 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-[#FAF8F5] cursor-pointer"
             >
               <TrainFront className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Open Draft-Only Train Form</span>
+              <span>Save a train ticket draft</span>
             </button>
           </div>
 
@@ -2515,16 +2505,16 @@ function ListingStudioInner() {
           <div className="rounded-2xl border border-[#E5E0D6] bg-white p-5">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-bold text-[#162040]">
-                My Recent Submissions
+                Your recent listings
               </h3>
               <span className="font-mono text-xs text-[#667085] tabular-nums">
-                {recentListings.length} items
+                {recentListings.length} shown
               </span>
             </div>
             <div className="mt-3.5 space-y-2.5">
               {recentListings.length === 0 ? (
                 <p className="rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] p-4 text-xs text-[#667085]">
-                  No listings submitted yet. Your new submissions will appear here immediately.
+                  Nothing yet. New listings will appear here.
                 </p>
               ) : (
                 recentListings.map((item) => (
@@ -2556,7 +2546,7 @@ function ListingStudioInner() {
               href="/seller/dashboard"
               className="mt-4 inline-flex w-full items-center justify-center rounded-lg border border-[#E5E0D6] bg-white px-3 py-2 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9]"
             >
-              Manage All in Seller Dashboard →
+              Manage all listings
             </Link>
           </div>
         </aside>

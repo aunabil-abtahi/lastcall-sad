@@ -27,9 +27,17 @@ import { DhakaClockChip } from "./CountdownBadge";
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, authenticated, unreadNotifications, logout } = useAuth();
+  const { user, authenticated, unreadNotifications, logout, refresh } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const lastPathRef = useRef(pathname);
+
+  // Keeps the unread badge and permissions current as people move around the site
+  useEffect(() => {
+    if (lastPathRef.current === pathname) return;
+    lastPathRef.current = pathname;
+    if (authenticated) void refresh();
+  }, [pathname, authenticated, refresh]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -102,7 +110,7 @@ export function Navbar() {
               </span>
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 md:flex">
+            <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 lg:flex">
               {desktopLinks.map((item) => {
                 const active = isActive(item.href);
                 return (
@@ -110,8 +118,10 @@ export function Navbar() {
                     key={item.href}
                     href={item.href}
                     className={`relative whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
+                      isAdmin && item.href === "/leaderboard" ? "hidden xl:block" : ""
+                    } ${
                       active
-                        ? "text-[#EA580C] font-semibold"
+                        ? "text-[#C2410C] font-semibold"
                         : "text-[#52525B] hover:bg-[#FFF7ED] hover:text-[#18181B]"
                     }`}
                   >
@@ -119,7 +129,7 @@ export function Navbar() {
                     {active && (
                       <span
                         aria-hidden="true"
-                        className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#EA580C]"
+                        className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#C2410C]"
                       />
                     )}
                   </Link>
@@ -131,7 +141,7 @@ export function Navbar() {
                   href="/seller/dashboard"
                   className={`relative whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                     isActive("/seller")
-                      ? "text-[#EA580C] font-semibold"
+                      ? "text-[#C2410C] font-semibold"
                       : "text-[#52525B] hover:bg-[#FFF7ED] hover:text-[#18181B]"
                   }`}
                 >
@@ -139,7 +149,7 @@ export function Navbar() {
                   {isActive("/seller") && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#EA580C]"
+                      className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-[#C2410C]"
                     />
                   )}
                 </Link>
@@ -168,7 +178,9 @@ export function Navbar() {
 
           {/* Right: Live Clock, Notifications, CTA & Auth */}
           <div className="flex shrink-0 items-center gap-2">
-            <DhakaClockChip className="hidden 2xl:inline-flex shrink-0" />
+            <span className="hidden shrink-0 2xl:block">
+              <DhakaClockChip />
+            </span>
 
             {authenticated ? (
               <>
@@ -179,7 +191,7 @@ export function Navbar() {
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
                   {unreadNotifications > 0 && (
-                    <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#E6484D] px-1 font-mono text-[10px] font-bold text-white tabular-nums">
+                    <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#DC2626] px-1 font-mono text-[10px] font-bold text-white tabular-nums">
                       {unreadNotifications > 99 ? "99+" : unreadNotifications}
                     </span>
                   )}
@@ -188,7 +200,7 @@ export function Navbar() {
                 {canSell && (
                   <Link
                     href="/seller/listings/new"
-                    className="hidden shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg bg-[#EA580C] px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] lg:inline-flex"
+                    className="hidden shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg bg-[#C2410C] px-3 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] xl:inline-flex"
                   >
                     <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>List an Item</span>
@@ -250,7 +262,7 @@ export function Navbar() {
                         <DropdownLink
                           href="/recommendations"
                           icon={<Sparkles className="h-4 w-4" />}
-                          label="For You Picks"
+                          label="For You"
                           onClick={() => setMenuOpen(false)}
                         />
                         <DropdownLink
@@ -304,7 +316,7 @@ export function Navbar() {
                           type="button"
                           role="menuitem"
                           onClick={handleLogout}
-                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-[#B9282E] transition-colors hover:bg-[#FDECEC] cursor-pointer"
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-[#B91C1C] transition-colors hover:bg-[#FDECEC] cursor-pointer"
                         >
                           <LogOut className="h-4 w-4" aria-hidden="true" />
                           <span>Sign out</span>
@@ -324,7 +336,7 @@ export function Navbar() {
                 </Link>
                 <Link
                   href="/register"
-                  className="hidden rounded-lg bg-[#EA580C] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] sm:inline-flex"
+                  className="hidden rounded-lg bg-[#C2410C] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] sm:inline-flex"
                 >
                   Join Free
                 </Link>
@@ -334,10 +346,10 @@ export function Navbar() {
         </div>
       </header>
 
-      {/* Responsive Mobile Bottom Navigation (< md): Warm Linen active pill + Deep Harbor Navy */}
+      {/* Bottom navigation for phones and tablets (< lg) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E0D6] bg-white/98 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E0D6] bg-white/98 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
           <MobileTab
@@ -354,7 +366,7 @@ export function Navbar() {
           />
           <MobileTab
             href={authenticated && canSell ? "/seller/dashboard" : "/leaderboard"}
-            label={authenticated && canSell ? "Sell" : "Rank"}
+            label={authenticated && canSell ? "Sell" : "Leaders"}
             active={
               authenticated && canSell
                 ? isActive("/seller")
@@ -370,7 +382,7 @@ export function Navbar() {
           />
           <MobileTab
             href="/community"
-            label="Hub"
+            label="Community"
             active={isActive("/community")}
             icon={<MessageSquare className="h-5 w-5" />}
           />
@@ -426,7 +438,7 @@ function MobileTab({
   return (
     <Link
       href={href}
-      className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-medium transition-colors ${
+      className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[11px] font-medium transition-colors ${
         active
           ? "bg-[#F2EFE9] font-semibold text-[#162040]"
           : "text-[#667085] hover:text-[#162040]"

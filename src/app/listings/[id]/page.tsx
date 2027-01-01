@@ -27,6 +27,8 @@ import {
   formatBDT,
   formatDhakaDateTime,
   formatDhakaTime,
+  formatSellerRating,
+  formatHandoverMethod,
 } from "@/lib/format";
 import { ApiError, useAuth } from "@/components/AuthProvider";
 import { CountdownBadge } from "@/components/CountdownBadge";
@@ -57,6 +59,7 @@ export default function ListingDetailPage() {
 
   const [following, setFollowing] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
+  const [followError, setFollowError] = useState<string | null>(null);
   const [followNotice, setFollowNotice] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
 
@@ -112,7 +115,7 @@ export default function ListingDetailPage() {
       setReserveError(
         err instanceof ApiError
           ? err.message
-          : "Could not acquire an exclusive hold. Units may have just been reserved."
+          : "Could not reserve this. Someone else may have just taken it."
       );
       void loadListing();
     } finally {
@@ -128,6 +131,7 @@ export default function ListingDetailPage() {
     }
     setFollowLoading(true);
     setFollowNotice(null);
+    setFollowError(null);
     try {
       if (following) {
         await apiFetch(`/api/follows/${listing.seller_id}`, { method: "DELETE" });
@@ -142,7 +146,7 @@ export default function ListingDetailPage() {
         setFollowNotice(`Now following ${listing.seller_display_name}.`);
       }
     } catch (err) {
-      setReserveError(err instanceof ApiError ? err.message : "Could not update follow status.");
+      setFollowError(err instanceof ApiError ? err.message : "Could not update follow status.");
     } finally {
       setFollowLoading(false);
     }
@@ -219,7 +223,7 @@ export default function ListingDetailPage() {
       ? "Intercity Bus Tickets"
       : isEvent
         ? "Event Tickets"
-        : "Draft-Only Entitlement";
+        : "Draft";
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8">
@@ -240,10 +244,14 @@ export default function ListingDetailPage() {
 
       {reserveError && (
         <ErrorBanner
-          title="Could not lock hold"
+          title="Could not reserve"
           message={reserveError}
           className="mb-5"
         />
+      )}
+
+      {followError && (
+        <ErrorBanner title="Could not update follow" message={followError} className="mb-5" />
       )}
 
       {followNotice && (
@@ -258,8 +266,8 @@ export default function ListingDetailPage() {
         <div className="mb-6 space-y-4">
           <NidComplianceCallout />
           <EmptyState
-            title="Publication Blocked (Draft-Only Category)"
-            description="Train Tickets, Coupons, and Gift Vouchers are strictly Draft-Only in LastCall v0.2 and cannot be reserved or purchased."
+            title="This draft cannot be sold"
+            description="Train tickets, coupons and gift vouchers can be saved as drafts but not published or bought on LastCall."
             actionLabel="Return to Live Marketplace"
             actionHref="/"
           />
@@ -271,6 +279,7 @@ export default function ListingDetailPage() {
       {/* ===================================================================== */}
       {isBus && listing.bus_details && (
         <div className="space-y-6">
+          <h1 className="sr-only">{listing.title}</h1>
           <section className="overflow-hidden rounded-2xl border border-[#E5E0D6] bg-white shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C97A10]/25 bg-[#FEF6E6] px-5 py-3 text-[#8A5106]">
               <div className="flex items-center gap-2 font-mono text-xs font-bold tracking-wide uppercase">
@@ -285,6 +294,7 @@ export default function ListingDetailPage() {
                 serverNow={serverNow}
                 variant="subtle"
                 prefix="Transfer closes in"
+                onExpire={loadListing}
               />
             </div>
 
@@ -338,7 +348,7 @@ export default function ListingDetailPage() {
                     <p className="font-mono text-[10px] font-semibold tracking-wider text-[#667085] uppercase">
                       Transfer Cutoff
                     </p>
-                    <p className="mt-1 font-mono text-sm font-bold text-[#B9282E] tabular-nums">
+                    <p className="mt-1 font-mono text-sm font-bold text-[#B91C1C] tabular-nums">
                       {formatDhakaTime(listing.bus_details.transfer_deadline_at)}
                     </p>
                   </div>
@@ -368,7 +378,7 @@ export default function ListingDetailPage() {
                   <div>
                     <StatusBadge
                       status="verified_transfer"
-                      label="Operator Transfer Verified"
+                      label="Transfer Checked by Admin"
                       size="md"
                     />
                   </div>
@@ -384,8 +394,7 @@ export default function ListingDetailPage() {
                     </span>
                   </div>
                   <p className="mt-1 font-mono text-3xl font-bold text-[#162040] tabular-nums">
-                    {formatBDT(effectiveUnitMinor)}{" "}
-                    <span className="text-base font-semibold text-[#4B5563]">BDT</span>
+                    {formatBDT(effectiveUnitMinor)}
                   </p>
                 </div>
 
@@ -394,12 +403,12 @@ export default function ListingDetailPage() {
                     type="button"
                     disabled={!canReserve || reserving}
                     onClick={handleReserve}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#667085] cursor-pointer"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#C2410C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#667085] cursor-pointer"
                   >
                     <Ticket className="h-4 w-4" aria-hidden="true" />
                     <span>
                       {reserving
-                        ? "Locking Exclusive Hold..."
+                        ? "Reserving..."
                         : isOwnListing
                           ? "Your Own Listing"
                           : !canReserve
@@ -408,7 +417,9 @@ export default function ListingDetailPage() {
                     </span>
                   </button>
                   <p className="font-mono text-[11px] text-[#71717A] tabular-nums">
-                    1 ticket available · 10-minute exclusive hold
+                    {canReserve
+                      ? "1 ticket available · held for you while you pay"
+                      : "Not available right now"}
                   </p>
                 </div>
               </div>
@@ -421,7 +432,7 @@ export default function ListingDetailPage() {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-[#0B7A57]" aria-hidden="true" />
                 <h2 className="font-display text-lg font-bold text-[#162040]">
-                  Operator Transfer Policy &amp; Verification Vault
+                  Transfer Rules &amp; Checks
                 </h2>
               </div>
 
@@ -429,28 +440,29 @@ export default function ListingDetailPage() {
                 <li className="flex items-start gap-2.5">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
                   <span>
-                    <strong>Permitted Handover:</strong> {listing.bus_details.permitted_handover_method}
+                    <strong>Permitted Handover:</strong>{" "}
+                    {formatHandoverMethod(listing.bus_details.permitted_handover_method)}
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
                   <span>
-                    <strong>Duplicate Ticket Protection:</strong> Verified unique across all active and previously sold tickets.
+                    <strong>No duplicates:</strong> This ticket number is not listed or sold anywhere else on LastCall.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
                   <span>
-                    <strong>Admin Eligibility Stamp:</strong>{" "}
-                    {listing.latest_eligibility
+                    <strong>Admin check:</strong>{" "}
+                    {listing.latest_eligibility?.decision === "approved"
                       ? `Approved (${listing.latest_eligibility.issuer_source}) on ${formatDhakaDateTime(listing.latest_eligibility.decided_at)}.`
-                      : "Verified by LastCall Eligibility Review Desk prior to publication."}
+                      : "Not approved yet."}
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#18181B]" aria-hidden="true" />
                   <span>
-                    <strong>Privacy Protection:</strong> Private PNR &amp; booking proofs remain hidden from public discovery; ownership transfers to your digital ticket wallet upon completed handover.
+                    <strong>Private details:</strong> The PNR and booking proof are never shown publicly. The ticket becomes yours once the seller completes the handover.
                   </span>
                 </li>
               </ul>
@@ -466,9 +478,9 @@ export default function ListingDetailPage() {
               onToggleFollow={handleToggleFollow}
               onReport={() => setReportOpen(true)}
               handoverSteps={[
-                "Hold & Pay within 10:00 via Dual Checkout",
-                "Digital Pass unlocks in Ticket Wallet (Pending Handover)",
-                `Complete counter handover before ${formatDhakaTime(listing.bus_details.transfer_deadline_at)}`,
+                "Reserve the seat and pay before the timer runs out",
+                "Your pass appears in your Ticket Wallet with a handover code",
+                `Give the seller your code and complete the counter handover before ${formatDhakaTime(listing.bus_details.transfer_deadline_at)}`,
               ]}
             />
           </div>
@@ -494,13 +506,14 @@ export default function ListingDetailPage() {
                 serverNow={serverNow}
                 variant="dark"
                 prefix="Transfer closes in"
+                onExpire={loadListing}
               />
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3">
               <div className="p-6 lg:col-span-2 lg:border-r lg:border-dashed lg:border-[#E5E0D6]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status="verified_transfer" label="Admin Eligibility Approved" />
+                  <StatusBadge status="verified_transfer" label="Checked by Admin" />
                   <span className="rounded-md border border-[#E5E0D6] bg-[#F2EFE9] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#162040]">
                     {listing.event_details.seat_or_tier}
                   </span>
@@ -540,7 +553,7 @@ export default function ListingDetailPage() {
                     <p className="font-mono text-[10px] font-semibold tracking-wider text-[#667085] uppercase">
                       Transfer Cutoff
                     </p>
-                    <p className="mt-1 font-mono text-sm font-bold text-[#B9282E] tabular-nums">
+                    <p className="mt-1 font-mono text-sm font-bold text-[#B91C1C] tabular-nums">
                       {formatDhakaTime(listing.event_details.transfer_deadline_at)}
                     </p>
                   </div>
@@ -553,7 +566,7 @@ export default function ListingDetailPage() {
                     {listing.event_details.seat_or_tier}
                   </span>
                   <div>
-                    <StatusBadge status="verified_transfer" label="Verified Custody Chain" size="md" />
+                    <StatusBadge status="verified_transfer" label="Transfer Checked by Admin" size="md" />
                   </div>
                 </div>
 
@@ -567,8 +580,7 @@ export default function ListingDetailPage() {
                     </span>
                   </div>
                   <p className="mt-1 font-mono text-3xl font-bold text-[#162040] tabular-nums">
-                    {formatBDT(effectiveUnitMinor)}{" "}
-                    <span className="text-base font-semibold text-[#4B5563]">BDT</span>
+                    {formatBDT(effectiveUnitMinor)}
                   </p>
                 </div>
 
@@ -577,12 +589,12 @@ export default function ListingDetailPage() {
                     type="button"
                     disabled={!canReserve || reserving}
                     onClick={handleReserve}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#667085] cursor-pointer"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#C2410C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#667085] cursor-pointer"
                   >
                     <Ticket className="h-4 w-4" aria-hidden="true" />
                     <span>
                       {reserving
-                        ? "Locking Exclusive Hold..."
+                        ? "Reserving..."
                         : isOwnListing
                           ? "Your Own Listing"
                           : !canReserve
@@ -591,7 +603,9 @@ export default function ListingDetailPage() {
                     </span>
                   </button>
                   <p className="font-mono text-[11px] text-[#71717A] tabular-nums">
-                    1 ticket available · 10-minute exclusive hold
+                    {canReserve
+                      ? "1 ticket available · held for you while you pay"
+                      : "Not available right now"}
                   </p>
                 </div>
               </div>
@@ -603,7 +617,7 @@ export default function ListingDetailPage() {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-[#0B7A57]" aria-hidden="true" />
                 <h2 className="font-display text-lg font-bold text-[#162040]">
-                  Issuer Eligibility &amp; Custody Verification
+                  Transfer Rules &amp; Checks
                 </h2>
               </div>
               <ul className="space-y-2.5 text-sm text-[#4B5563]">
@@ -611,19 +625,19 @@ export default function ListingDetailPage() {
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
                   <span>
                     <strong>Approved Handover Method:</strong>{" "}
-                    {listing.event_details.permitted_handover_method}
+                    {formatHandoverMethod(listing.event_details.permitted_handover_method)}
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
                   <span>
-                    <strong>Duplicate-Sale Guard:</strong> Ticket reference verified unique across active and sold listings.
+                    <strong>No duplicates:</strong> This ticket number is not listed or sold anywhere else on LastCall.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B7A57]" aria-hidden="true" />
                   <span>
-                    <strong>Verified Transfer:</strong> Ownership remains <em>Pending Handover</em> while Payment Verified and transfers to your Digital Ticket Wallet upon completed handover.
+                    <strong>Ownership:</strong> After you pay, the ticket stays with the seller until the handover is complete. Then it becomes yours.
                   </span>
                 </li>
               </ul>
@@ -637,9 +651,9 @@ export default function ListingDetailPage() {
               onToggleFollow={handleToggleFollow}
               onReport={() => setReportOpen(true)}
               handoverSteps={[
-                "Reserve Pass & complete Dual Checkout within 10:00",
-                "Inspect Digital Pass in Ticket Wallet (Pending Handover)",
-                `Complete authorised transfer before ${formatDhakaTime(listing.event_details.transfer_deadline_at)}`,
+                "Reserve the pass and pay before the timer runs out",
+                "Your pass appears in your Ticket Wallet with a handover code",
+                `Give the seller your code and complete the transfer before ${formatDhakaTime(listing.event_details.transfer_deadline_at)}`,
               ]}
             />
           </div>
@@ -669,6 +683,7 @@ export default function ListingDetailPage() {
                   serverNow={serverNow}
                   variant="dark"
                   suffix="until sales cutoff"
+                  onExpire={loadListing}
                 />
                 <span className="rounded-full bg-[#0B7A57] px-3 py-1 font-mono text-xs font-bold text-white shadow-xs tabular-nums">
                   {listing.available_units} of {listing.total_units} units available
@@ -720,7 +735,7 @@ export default function ListingDetailPage() {
               <section className="rounded-2xl border border-[#E5E0D6] bg-white p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Clock className="h-4 w-4 text-[#059669]" aria-hidden="true" />
+                    <Clock className="h-4 w-4 text-[#0B7A57]" aria-hidden="true" />
                     <h2 className="font-display text-base font-bold text-[#18181B]">
                       Pickup Deadline &amp; Food Freshness
                     </h2>
@@ -755,7 +770,7 @@ export default function ListingDetailPage() {
                     {listing.food_details.portions_per_unit}{" "}
                     {listing.food_details.portions_per_unit === 1 ? "portion" : "portions"}
                   </strong>
-                  . Present your LastCall order ID at{" "}
+                  . Show your pickup code at{" "}
                   <strong>{listing.food_details.pickup_address}</strong> before{" "}
                   <strong>{formatDhakaTime(listing.food_details.pickup_end_at)}</strong>.
                   Uncollected paid orders are marked Missed with no automatic restock or refund.
@@ -892,7 +907,7 @@ export default function ListingDetailPage() {
                       </button>
                     </div>
                     <div className="text-right">
-                      <p className="text-[11px] text-[#667085]">Frozen Quote</p>
+                      <p className="text-[11px] text-[#667085]">Total</p>
                       <p className="font-mono text-base font-bold text-[#162040] tabular-nums">
                         {formatBDT(totalMinor)}
                       </p>
@@ -900,30 +915,34 @@ export default function ListingDetailPage() {
                   </div>
                 </div>
 
+                {canReserve && (
                 <div className="mt-3.5 flex items-start gap-2 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] p-3 text-xs text-[#52525B]">
-                  <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#EA580C]" aria-hidden="true" />
+                  <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C2410C]" aria-hidden="true" />
                   <span>
-                    Reserve now to lock this {formatBDT(totalMinor)} price (Save{" "}
-                    {formatBDT(Math.max(0, listing.original_price_minor * quantity - totalMinor))})
-                    with a 10-minute exclusive hold.
+                    Reserve now to lock this {formatBDT(totalMinor)} price (save{" "}
+                    {formatBDT(Math.max(0, listing.original_price_minor * quantity - totalMinor))}).
+                    We hold it for you while you pay.
                   </span>
                 </div>
+                )}
 
                 <button
                   type="button"
                   disabled={!canReserve || reserving}
                   onClick={handleReserve}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#71717A] cursor-pointer"
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#C2410C] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:bg-[#E5E0D6] disabled:text-[#71717A] cursor-pointer"
                 >
                   <span>
                     {reserving
-                      ? "Locking Exclusive Hold..."
+                      ? "Reserving..."
                       : isOwnListing
                         ? "Your Own Listing"
                         : !canReserve
                           ? isExpired
                             ? "Sales Cutoff Passed"
-                            : "All Units Reserved"
+                            : listing.listing_status !== "published"
+                              ? "Not on Sale"
+                              : "Sold Out"
                           : `Reserve ${quantity} ${quantity === 1 ? "Unit" : "Units"} — ${formatBDT(totalMinor)}`}
                   </span>
                 </button>
@@ -931,7 +950,7 @@ export default function ListingDetailPage() {
                 <button
                   type="button"
                   onClick={() => setReportOpen(true)}
-                  className="mt-3 flex w-full items-center justify-center gap-1.5 text-xs font-medium text-[#667085] hover:text-[#B9282E] cursor-pointer"
+                  className="mt-3 flex w-full items-center justify-center gap-1.5 text-xs font-medium text-[#667085] hover:text-[#B91C1C] cursor-pointer"
                 >
                   <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Report this listing</span>
@@ -979,6 +998,8 @@ function SellerSidebarCard({
   onReport: () => void;
   handoverSteps?: string[];
 }) {
+  const rating = formatSellerRating(listing.seller_rating, listing.seller_review_count);
+
   return (
     <div className="rounded-2xl border border-[#E5E0D6] bg-white p-5 space-y-4">
       <div>
@@ -991,19 +1012,21 @@ function SellerSidebarCard({
               {listing.seller_type.replace(/_/g, " ")} · {listing.area}
             </p>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#E9F7F1] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B7A57]">
-            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-            KYC Verified
-          </span>
+          {listing.seller_verified && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E9F7F1] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B7A57]">
+              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+              KYC Verified
+            </span>
+          )}
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2">
           <div className="rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] p-2.5 text-center">
             <p className="font-mono text-sm font-bold text-[#162040] tabular-nums">
-              {listing.seller_rating ? Number(listing.seller_rating).toFixed(1) : "5.0"} ★
+              {rating ? `${rating} ★` : "New"}
             </p>
             <p className="text-[11px] text-[#667085]">
-              {listing.seller_review_count ?? 0} Reviews
+              {rating ? `${listing.seller_review_count} Reviews` : "No ratings yet"}
             </p>
           </div>
           <div className="rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] p-2.5 text-center">
@@ -1033,7 +1056,7 @@ function SellerSidebarCard({
 
       {handoverSteps && handoverSteps.length > 0 && (
         <div className="border-t border-[#E5E0D6] pt-4 space-y-2.5">
-          <p className="text-xs font-semibold text-[#162040]">Authorised Handover Steps</p>
+          <p className="text-xs font-semibold text-[#162040]">How It Works</p>
           <ol className="space-y-2 text-xs text-[#4B5563]">
             {handoverSteps.map((step, idx) => (
               <li key={idx} className="flex items-start gap-2">
@@ -1048,7 +1071,7 @@ function SellerSidebarCard({
           <button
             type="button"
             onClick={onReport}
-            className="mt-2 flex w-full items-center justify-center gap-1.5 border-t border-[#E5E0D6] pt-3 text-xs font-medium text-[#667085] hover:text-[#B9282E] cursor-pointer"
+            className="mt-2 flex w-full items-center justify-center gap-1.5 border-t border-[#E5E0D6] pt-3 text-xs font-medium text-[#667085] hover:text-[#B91C1C] cursor-pointer"
           >
             <Flag className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Report Listing</span>

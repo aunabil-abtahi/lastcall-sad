@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireAdmin, revokeAllUserSessions } from "@/lib/auth";
+import { setAccountStatus } from "@/lib/account-status";
+import { requireAdmin } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
 import { handleApiError, parsePositiveIntId } from "@/lib/http";
+import { withdrawListingInClient } from "@/lib/listing-lifecycle";
 import { adminReportDecisionSchema } from "@/lib/validators";
 
 /**
@@ -45,6 +47,38 @@ export async function POST(
           throw Object.assign(new Error("Report not found."), { httpStatus: 404 });
         }
 
+        if (rep.report_status !== "open" && rep.report_status !== "reviewing") {
+          throw Object.assign(new Error("This report has already been decided."), {
+            httpStatus: 409,
+            code: "ALREADY_RESOLVED",
+          });
+        }
+
+        // Refuse actions the report has no target for, instead of closing it with nothing done
+        const missingTarget =
+          parsed.action === "uphold_withdraw" && !rep.listing_id
+            ? "This report is not about a listing."
+            : parsed.action === "remove_post" && !rep.post_id
+              ? "This report is not about a community post."
+              : parsed.action === "suspend_user" && !rep.reported_user_id
+                ? "This report does not name a user."
+                : null;
+        if (missingTarget) {
+          throw Object.assign(new Error(missingTarget), { httpStatus: 400 });
+        }
+
+        if (parsed.action === "suspend_user") {
+          const target = await client.query<{ role: string }>(
+            `SELECT role FROM public.users WHERE id = $1`,
+            [rep.reported_user_id]
+          );
+          if (target.rows[0]?.role === "admin") {
+            throw Object.assign(new Error("Administrator accounts cannot be suspended from a report."), {
+              httpStatus: 400,
+            });
+          }
+        }
+
         const nextStatus = parsed.action === "dismiss" ? "dismissed" : "resolved_upheld";
 
         const updRep = await client.query(
@@ -64,44 +98,14 @@ export async function POST(
         let openedExceptions = 0;
 
         if (parsed.action === "uphold_withdraw" && rep.listing_id) {
-          // FR-ADMIN-02: Withdraw listing & mark unsold units unavailable (never touching sold units)
-          await client.query(
-            `UPDATE public.listings SET listing_status = 'withdrawn' WHERE id = $1`,
-            [rep.listing_id]
-          );
-
-          // FR-ADMIN-03: Void active unpaid holds
-          const voided = await client.query<{ id: number; buyer_id: number }>(
-            `
-            UPDATE public.orders
-            SET order_status = 'voided'
-            WHERE listing_id = $1 AND order_status = 'held'
-            RETURNING id, buyer_id
-            `,
-            [rep.listing_id]
-          );
-          voidedHolds = voided.rows.length;
-
-          await client.query(
-            `
-            UPDATE public.sale_units
-            SET unit_status = 'unavailable', active_hold_order_id = NULL
-            WHERE listing_id = $1 AND unit_status IN ('available', 'held')
-            `,
-            [rep.listing_id]
-          );
-
-          for (const ho of voided.rows) {
-            await client.query(
-              `
-              INSERT INTO public.order_events (
-                order_id, actor_id, actor_type, from_status, to_status, event_type, note
-              )
-              VALUES ($1, $2, 'admin', 'held', 'voided', 'report_upheld_void', $3)
-              `,
-              [ho.id, authRes.auth.user.id, `Unpaid hold voided due to upheld Report #${rep.id}: ${parsed.resolution_note}`]
-            );
-          }
+          // FR-ADMIN-02 / FR-ADMIN-03: Withdraw the listing and void its unpaid holds
+          const voided = await withdrawListingInClient(client, rep.listing_id, {
+            actorId: authRes.auth.user.id,
+            actorType: "admin",
+            eventType: "report_upheld_void",
+            note: `Unpaid hold voided due to upheld Report #${rep.id}: ${parsed.resolution_note}`,
+          });
+          voidedHolds = voided.length;
 
           // FR-ADMIN-06 / D6: Open blocking exception_cases for Confirmed orders; audit-link Fulfilled orders intact
           const paidOrders = await client.query<{
@@ -180,11 +184,12 @@ export async function POST(
         } else if (parsed.action === "remove_post" && rep.post_id) {
           await client.query(`DELETE FROM public.community_posts WHERE id = $1`, [rep.post_id]);
         } else if (parsed.action === "suspend_user" && rep.reported_user_id) {
-          await client.query(
-            `UPDATE public.users SET account_status = 'suspended' WHERE id = $1 AND role <> 'admin'`,
-            [rep.reported_user_id]
-          );
-          await revokeAllUserSessions(rep.reported_user_id, client);
+          await setAccountStatus(client, {
+            userId: rep.reported_user_id,
+            status: "suspended",
+            adminId: authRes.auth.user.id,
+            reason: `Report #${rep.id}: ${parsed.resolution_note}`,
+          });
         }
 
         return {

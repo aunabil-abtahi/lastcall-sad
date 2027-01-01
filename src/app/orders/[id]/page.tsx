@@ -17,10 +17,11 @@ import {
   Ticket,
 } from "lucide-react";
 import type { Order } from "@/lib/types";
-import { formatBDTExact, formatDhakaDateTime, formatDhakaTime } from "@/lib/format";
+import { formatBDTExact, formatDhakaDateTime, formatDhakaTime, formatHandoverMethod, stripRequirementCodes } from "@/lib/format";
 import { ApiError, useAuth } from "@/components/AuthProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ReportModal } from "@/components/ReportModal";
+import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
 import {
   DetailSkeleton,
   ErrorBanner,
@@ -41,7 +42,7 @@ export default function BuyerOrderDetailPage() {
   // Review composer state
   const [rating, setRating] = useState(5);
   const [reviewText, setReviewText] = useState("");
-  const [reviewImageUrl, setReviewImageUrl] = useState("");
+  const [reviewImage, setReviewImage] = useState<File | null>(null);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewSuccess, setReviewSuccess] = useState(false);
@@ -78,17 +79,14 @@ export default function BuyerOrderDetailPage() {
     }
     setReviewLoading(true);
     try {
-      await apiFetch(`/api/orders/${order.id}/review`, {
-        method: "POST",
-        json: {
-          rating,
-          review_text: reviewText.trim() || undefined,
-          review_image_url: reviewImageUrl.trim() || undefined,
-        },
-      });
+      const form = new FormData();
+      form.append("rating", String(rating));
+      if (reviewText.trim()) form.append("review_text", reviewText.trim());
+      if (reviewImage) form.append("review_image", reviewImage);
+      await apiFetch(`/api/orders/${order.id}/review`, { method: "POST", body: form });
       setReviewSuccess(true);
       setReviewText("");
-      setReviewImageUrl("");
+      setReviewImage(null);
       await loadOrder();
     } catch (err) {
       setReviewError(err instanceof ApiError ? err.message : "Failed to publish review.");
@@ -124,16 +122,12 @@ export default function BuyerOrderDetailPage() {
     (ex) => ex.case_status === "open_blocking"
   );
   const hasBlocking = order.has_blocking_exception || blockingExceptions.length > 0;
-  const handoverCode = `LC-${String(order.id * 173 + 8000).slice(-4)}`;
+  const isPaid = ["confirmed", "fulfilled", "missed"].includes(order.order_status);
+  const isOpen = order.order_status === "held" || order.order_status === "confirmed";
 
-  const stepIndex =
-    order.order_status === "held"
-      ? 1
-      : order.order_status === "confirmed"
-        ? 3
-        : order.order_status === "fulfilled"
-          ? 4
-          : 0;
+  // How many steps are finished; the next one is highlighted while the order is open
+  const stepsDone =
+    order.order_status === "fulfilled" ? 4 : isPaid ? 2 : order.order_status === "held" ? 1 : 0;
 
   const isTicket =
     order.listing_category === "bus_ticket" || order.listing_category === "event_ticket";
@@ -158,25 +152,25 @@ export default function BuyerOrderDetailPage() {
           {order.order_status === "held" && (
             <Link
               href={`/checkout/${order.id}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#EA580C] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#C2410C]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#C2410C] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#9A3412]"
             >
               <span>Complete Checkout</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           )}
-          {isTicket && (
+          {isTicket && isPaid && (
             <Link
               href="/my-tickets"
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#162040] bg-white px-3.5 py-2 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9]"
             >
               <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Digital Ticket Wallet</span>
+              <span>Ticket Wallet</span>
             </Link>
           )}
           <button
             type="button"
             onClick={() => setReportOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E0D6] bg-white px-3 py-2 text-xs font-semibold text-[#4B5563] hover:bg-[#FDECEC] hover:text-[#B9282E] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E0D6] bg-white px-3 py-2 text-xs font-semibold text-[#4B5563] hover:bg-[#FDECEC] hover:text-[#B91C1C] cursor-pointer"
           >
             <Flag className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Report Issue</span>
@@ -188,22 +182,21 @@ export default function BuyerOrderDetailPage() {
       {hasBlocking && (
         <div
           role="alert"
-          className="rounded-2xl border-2 border-[#E6484D] bg-[#FDECEC] p-5 text-[#991B1B]"
+          className="rounded-2xl border-2 border-[#DC2626] bg-[#FDECEC] p-5 text-[#991B1B]"
         >
           <div className="flex items-start gap-3">
-            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#E6484D]" aria-hidden="true" />
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#DC2626]" aria-hidden="true" />
             <div className="space-y-1">
-              <p className="font-display text-base font-bold text-[#B9282E]">
-                Handover Paused — Admin Review Active
+              <p className="font-display text-base font-bold text-[#B91C1C]">
+                Handover Paused for Admin Review
               </p>
               <p className="text-sm">
-                An upheld report opened a blocking exception on this confirmed order. Handover
-                fulfilment is paused while an administrator investigates. Your payment record remains
-                intact and audited.
+                An administrator is looking into a report about this order. Please do not hand over
+                or collect anything until it is settled. Your payment is safely recorded.
               </p>
               {blockingExceptions.map((ex) => (
-                <p key={ex.id} className="font-mono text-xs text-[#B9282E]">
-                  Case #{ex.id}: {ex.reason}
+                <p key={ex.id} className="font-mono text-xs text-[#B91C1C]">
+                  Case #{ex.id}: {stripRequirementCodes(ex.reason)}
                 </p>
               ))}
             </div>
@@ -218,7 +211,7 @@ export default function BuyerOrderDetailPage() {
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#C97A10]" aria-hidden="true" />
             <div className="flex-1 space-y-2">
               <p className="font-display text-base font-bold text-[#8A5106]">
-                Refund Review Logged
+                Refund Review
               </p>
               {order.refund_reviews.map((rr) => (
                 <div
@@ -227,7 +220,7 @@ export default function BuyerOrderDetailPage() {
                 >
                   <span>
                     <strong className="font-mono">RR-{rr.id}</strong> ·{" "}
-                    {formatBDTExact(rr.amount_minor)} — {rr.reason}
+                    {formatBDTExact(rr.amount_minor)} — {stripRequirementCodes(rr.reason)}
                     {rr.resolution_note ? ` (Resolution: ${rr.resolution_note})` : ""}
                   </span>
                   <StatusBadge status={rr.review_status} />
@@ -250,10 +243,10 @@ export default function BuyerOrderDetailPage() {
               {order.listing_title ?? `Listing #${order.listing_id}`}
             </h1>
             <p className="mt-1 text-sm text-[#52525B]">
-              Seller: <strong>{order.seller_display_name ?? "Verified Seller"}</strong> ·{" "}
+              Seller: <strong>{order.seller_display_name ?? "—"}</strong> ·{" "}
               <span className="font-mono tabular-nums">
                 {order.quantity} {order.quantity === 1 ? "unit" : "units"} · Order Total:{" "}
-                {formatBDTExact(order.quoted_amount_minor)} BDT
+                {formatBDTExact(order.quoted_amount_minor)}
               </span>
             </p>
           </div>
@@ -265,34 +258,40 @@ export default function BuyerOrderDetailPage() {
           <div className="lg:col-span-2">
             <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
-                { num: 1, title: "Hold Acquired", sub: formatDhakaTime(order.created_at, { includeDate: false }) },
+                { num: 1, title: "Reserved", sub: formatDhakaTime(order.created_at, { includeDate: false }) },
                 {
                   num: 2,
-                  title: "Payment Verified",
-                  sub: `${formatBDTExact(order.quoted_amount_minor)} Paid`,
+                  title: isPaid ? "Paid" : "Payment",
+                  sub: isPaid
+                    ? formatBDTExact(order.quoted_amount_minor)
+                    : order.order_status === "held"
+                      ? `${formatBDTExact(order.quoted_amount_minor)} due`
+                      : "Not completed",
                 },
                 {
                   num: 3,
                   title: isTicket ? "Handover Deadline" : "Pickup Deadline",
-                  sub: `Pick up before ${formatDhakaTime(order.fulfilment_deadline_at, { includeDate: false })}`,
+                  sub: formatDhakaDateTime(order.fulfilment_deadline_at),
                 },
                 {
                   num: 4,
-                  title: order.order_status === "missed" ? "Missed" : "Fulfilled",
+                  title: order.order_status === "missed" ? "Missed" : "Completed",
                   sub: order.fulfilled_at
-                    ? formatDhakaTime(order.fulfilled_at, { includeDate: false })
-                    : "Seller confirmation",
+                    ? formatDhakaDateTime(order.fulfilled_at)
+                    : order.order_status === "missed"
+                      ? "Not collected in time"
+                      : "Confirmed by seller",
                 },
               ].map((step) => {
-                const done = stepIndex >= step.num && stepIndex > 0;
-                const current = stepIndex === step.num;
+                const done = step.num <= stepsDone;
+                const current = isOpen && step.num === stepsDone + 1;
                 const missedStep = step.num === 4 && order.order_status === "missed";
                 return (
                   <li
                     key={step.num}
                     className={`rounded-xl border p-3.5 ${
                       missedStep
-                        ? "border-[#E6484D] bg-[#FDECEC]"
+                        ? "border-[#DC2626] bg-[#FDECEC]"
                         : done
                           ? "border-[#0B7A57]/35 bg-[#E9F7F1]/55"
                           : current
@@ -304,7 +303,7 @@ export default function BuyerOrderDetailPage() {
                       <span
                         className={`flex h-6 w-6 items-center justify-center rounded-full font-mono text-xs font-bold ${
                           missedStep
-                            ? "bg-[#E6484D] text-white"
+                            ? "bg-[#DC2626] text-white"
                             : done
                               ? "bg-[#0B7A57] text-white"
                               : "bg-[#E5E0D6] text-[#4B5563]"
@@ -324,7 +323,7 @@ export default function BuyerOrderDetailPage() {
 
             {order.fulfilment_method && (
               <p className="mt-4 text-xs text-[#0B7A57]">
-                <strong>Recorded Fulfilment Method:</strong> {order.fulfilment_method}
+                <strong>Handed over by:</strong> {formatHandoverMethod(order.fulfilment_method)}
                 {order.fulfilment_note ? ` — ${order.fulfilment_note}` : ""}
               </p>
             )}
@@ -334,22 +333,46 @@ export default function BuyerOrderDetailPage() {
           <div className="rounded-xl border border-[#E5E0D6] bg-[#FAF8F5] p-4 flex flex-col justify-between">
             <div>
               <p className="font-mono text-[10px] font-semibold tracking-wider text-[#667085] uppercase">
-                {isTicket ? "Handover Reference Code" : "Pickup Verification Code"}
+                {isTicket ? "Handover Code" : "Pickup Code"}
               </p>
-              <p className="mt-1 font-mono text-3xl font-bold tracking-wider text-[#162040] tabular-nums">
-                {handoverCode}
-              </p>
+              {order.handover_code ? (
+                <p className="mt-1 font-mono text-3xl font-bold tracking-wider text-[#162040] tabular-nums">
+                  {order.handover_code}
+                </p>
+              ) : (
+                <p className="mt-1 text-sm text-[#4B5563]">
+                  {order.order_status === "held"
+                    ? "You get your code after you pay."
+                    : order.order_status === "confirmed"
+                      ? "Only the buyer can see this code. Ask them for it at handover."
+                      : order.order_status === "fulfilled"
+                        ? "Used. This order is complete."
+                        : "No code, because this order is closed."}
+                </p>
+              )}
             </div>
-            <p className="mt-3 flex items-start gap-1.5 text-xs text-[#B9282E]">
-              <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                Present before {formatDhakaDateTime(order.fulfilment_deadline_at)}. Uncollected
-                orders transition to Missed with no automatic restock or refund.
-              </span>
-            </p>
+            {order.handover_code && (
+              <p className="mt-3 flex items-start gap-1.5 text-xs text-[#B91C1C]">
+                <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Give this to the seller only when you receive your{" "}
+                  {isTicket ? "ticket" : "food"}, before{" "}
+                  {formatDhakaDateTime(order.fulfilment_deadline_at)}. Orders not collected in time
+                  are marked Missed and are not refunded automatically.
+                </span>
+              </p>
+            )}
           </div>
         </div>
       </section>
+
+      {reviewSuccess && (
+        <SuccessToast
+          title="Review published"
+          message="Thank you. Your review now shows on the seller's listings."
+          onDismiss={() => setReviewSuccess(false)}
+        />
+      )}
 
       {/* Post-Fulfilment Verified Review Composer (FR-REVIEW-01) */}
       {canReview && (
@@ -357,20 +380,12 @@ export default function BuyerOrderDetailPage() {
           <div className="flex items-center gap-2">
             <Star className="h-5 w-5 text-[#C97A10]" aria-hidden="true" />
             <h2 className="font-display text-lg font-bold text-[#162040]">
-              Write a Verified Buyer Review
+              Write a Review
             </h2>
           </div>
           <p className="mt-1 text-xs text-[#52525B]">
-            Your order is complete! Share your experience to help other buyers across Bangladesh.
+            Your order is complete. Tell other buyers how it went.
           </p>
-
-          {reviewSuccess && (
-            <SuccessToast
-              title="Verified review published"
-              message="Thank you! Your review is now displayed on the listing."
-              className="mt-4"
-            />
-          )}
 
           <form onSubmit={handleSubmitReview} className="mt-4 space-y-4">
             <div>
@@ -382,6 +397,7 @@ export default function BuyerOrderDetailPage() {
                     type="button"
                     onClick={() => setRating(star)}
                     aria-label={`Rate ${star} out of 5 stars`}
+                    aria-pressed={rating === star}
                     className="rounded-md p-1 hover:bg-[#FEF6E6] cursor-pointer"
                   >
                     <Star
@@ -413,18 +429,27 @@ export default function BuyerOrderDetailPage() {
 
             <div>
               <label
-                htmlFor="review-image-url"
+                htmlFor="review-image"
                 className="block text-xs font-semibold text-[#162040]"
               >
-                Optional photo URL (e.g. /images/listings/sourdough_box.jpg)
+                Photo (optional · JPEG, PNG or WebP, up to 4 MB)
               </label>
               <input
-                id="review-image-url"
-                type="text"
-                value={reviewImageUrl}
-                onChange={(e) => setReviewImageUrl(e.target.value)}
-                placeholder="/images/listings/biryani_feast.jpg"
-                className="mt-1 w-full rounded-lg border border-[#E5E0D6] bg-white px-3 py-2 font-mono text-xs text-[#111827] focus:border-[#162040]"
+                id="review-image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  if (file && file.size > MAX_UPLOAD_BYTES) {
+                    setReviewError("The photo must be 4 MB or smaller.");
+                    setReviewImage(null);
+                    e.target.value = "";
+                    return;
+                  }
+                  setReviewError(null);
+                  setReviewImage(file);
+                }}
+                className="mt-1 w-full rounded-lg border border-[#E5E0D6] bg-white px-3 py-2 text-xs text-[#111827] focus:border-[#162040]"
               />
             </div>
 
@@ -435,7 +460,7 @@ export default function BuyerOrderDetailPage() {
               disabled={reviewLoading}
               className="rounded-xl bg-[#0B7A57] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#096446] disabled:opacity-60 cursor-pointer"
             >
-              {reviewLoading ? "Publishing..." : "Publish Verified Review"}
+              {reviewLoading ? "Publishing..." : "Publish Review"}
             </button>
           </form>
         </section>
@@ -446,7 +471,9 @@ export default function BuyerOrderDetailPage() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[#0B7A57]">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span className="text-sm font-bold">Your Verified Review</span>
+              <span className="text-sm font-bold">
+                {user?.id === order.buyer_id ? "Your Review" : "Buyer Review"}
+              </span>
             </div>
             <span className="font-mono text-xs font-bold text-[#162040]">
               {order.review.rating} / 5 ★
@@ -465,16 +492,16 @@ export default function BuyerOrderDetailPage() {
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-[#0B7A57]" aria-hidden="true" />
               <h2 className="font-display text-base font-bold text-[#18181B]">
-                Ticket Ownership Trail
+                Ticket Ownership
               </h2>
             </div>
             <StatusBadge
               status={
                 order.order_status === "fulfilled"
                   ? "sealed_fulfilled"
-                  : order.order_status === "missed"
-                    ? "missed"
-                    : "pending_handover"
+                  : order.order_status === "confirmed"
+                    ? "pending_handover"
+                    : order.order_status
               }
             />
           </div>
@@ -489,7 +516,7 @@ export default function BuyerOrderDetailPage() {
                   <span className="text-[#162040]">
                     <strong>{entry.from_user_name ?? "Issuer"}</strong> →{" "}
                     <strong>{entry.to_user_name}</strong>
-                    {entry.transfer_method ? ` (${entry.transfer_method})` : ""}
+                    {entry.transfer_method ? ` (${formatHandoverMethod(entry.transfer_method)})` : ""}
                   </span>
                   <span className="font-mono text-[#667085] tabular-nums">
                     {formatDhakaDateTime(entry.transferred_at)}
@@ -499,8 +526,9 @@ export default function BuyerOrderDetailPage() {
             </ol>
           ) : (
             <p className="text-xs text-[#52525B]">
-              Ownership remains <strong>Pending Handover</strong> while Payment Verified and transfers
-              permanently to your Digital Ticket Wallet once the seller confirms handover.
+              {isOpen
+                ? "The ticket stays with the seller until the handover is complete. Then it becomes yours."
+                : "This order closed before a handover, so the ticket did not change hands."}
             </p>
           )}
         </section>
@@ -528,7 +556,7 @@ export default function BuyerOrderDetailPage() {
                 <span className="font-bold text-[#162040] uppercase">
                   {ev.from_status ? `${ev.from_status} → ${ev.to_status}` : ev.to_status}
                 </span>
-                {ev.note && <span className="font-sans text-[#4B5563]">— {ev.note}</span>}
+                {ev.note && <span className="font-sans text-[#4B5563]">— {stripRequirementCodes(ev.note)}</span>}
               </div>
               <span className="w-fit rounded bg-[#F2EFE9] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#162040] uppercase">
                 {ev.actor_type}

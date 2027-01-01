@@ -23,7 +23,8 @@ import {
   SuccessToast,
 } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
-import { formatBDTExact, formatDhakaDateTime } from "@/lib/format";
+import { useConfirm } from "@/components/useConfirm";
+import { formatBDTExact, formatDhakaDateTime, formatOrderRef, stripRequirementCodes } from "@/lib/format";
 import type { ExceptionCase, Order, RefundReview } from "@/lib/types";
 import { AdminShell } from "../_components/AdminShell";
 
@@ -52,6 +53,7 @@ function AdminOrdersInner() {
   const [loading, setLoading] = useState<boolean>(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const { confirm, confirmDialog } = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -68,7 +70,7 @@ function AdminOrdersInner() {
       setError(
         err instanceof ApiError
           ? err.message
-          : "Failed to load Admin orders, refund reviews, and exception cases."
+          : "Could not load orders."
       );
     } finally {
       setLoading(false);
@@ -86,8 +88,17 @@ function AdminOrdersInner() {
     const key = `exc-${exc.id}`;
     const note = (notes[key] ?? "").trim();
     if (note.length < 3) {
-      setError("Enter a clear resolution note (min 3 characters) to record in the audit trail.");
+      setError("Write a note of at least 3 characters before you decide.");
       return;
+    }
+    if (caseStatus === "resolved_cancelled") {
+      const accepted = await confirm({
+        title: `Cancel order ${formatOrderRef(exc.order_id)}?`,
+        message: `${exc.buyer_name || "The buyer"} has already paid for this order. Cancelling cannot be undone, and the item does not go back on sale.`,
+        confirmLabel: "Cancel order",
+        danger: true,
+      });
+      if (!accepted) return;
     }
     setBusyKey(key);
     setError(null);
@@ -102,13 +113,13 @@ function AdminOrdersInner() {
       });
       setToast(
         caseStatus === "resolved_allow_fulfilment"
-          ? `Exception Case #EXC-${exc.id} cleared — Order #ORD-${exc.order_id} fulfilment unblocked before deadline.`
-          : `Exception Case #EXC-${exc.id} resolved as cancelled — Order #ORD-${exc.order_id} cancelled without automatic unit restock.`
+          ? `Order ${formatOrderRef(exc.order_id)} can be handed over again.`
+          : `Order ${formatOrderRef(exc.order_id)} was cancelled.`
       );
       await loadData();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Could not resolve blocking exception case."
+        err instanceof ApiError ? err.message : "Could not save your decision."
       );
     } finally {
       setBusyKey(null);
@@ -122,9 +133,16 @@ function AdminOrdersInner() {
     const key = `rr-${rr.id}`;
     const note = (notes[key] ?? "").trim();
     if (note.length < 3) {
-      setError("Enter a clear resolution note (min 3 characters) for refund reconciliation.");
+      setError("Write a note of at least 3 characters before you decide.");
       return;
     }
+    const accepted = await confirm({
+      title: `${reviewStatus === "approved" ? "Approve" : reviewStatus === "rejected" ? "Reject" : "Close"} the refund review for ${formatOrderRef(rr.order_id)}?`,
+      message: `This records your decision on ${formatBDTExact(rr.amount_minor)} paid by ${rr.buyer_name || "the buyer"}. It does not move any money.`,
+      confirmLabel: "Save decision",
+      danger: reviewStatus === "rejected",
+    });
+    if (!accepted) return;
     setBusyKey(key);
     setError(null);
     setToast(null);
@@ -137,12 +155,12 @@ function AdminOrdersInner() {
         },
       });
       setToast(
-        `Refund Review #RR-${rr.id} (Order #ORD-${rr.order_id}) marked ${reviewStatus.toUpperCase()} — no units automatically restocked.`
+        `The refund review for order ${formatOrderRef(rr.order_id)} is now ${reviewStatus}.`
       );
       await loadData();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Could not resolve late-success refund review."
+        err instanceof ApiError ? err.message : "Could not save your decision."
       );
     } finally {
       setBusyKey(null);
@@ -158,8 +176,8 @@ function AdminOrdersInner() {
 
   return (
     <AdminShell
-      title="Orders, Refund Reviews & Disputes"
-      subtitle="Resolve order disputes on paid orders, reconcile late/excess verified payments, and audit all marketplace orders."
+      title="Orders and refunds"
+      subtitle="Decide on paused orders and refund reviews, and look up any order."
       actions={
         <button
           type="button"
@@ -171,19 +189,21 @@ function AdminOrdersInner() {
         </button>
       }
     >
+      {confirmDialog}
       {/* Tab Switcher */}
       <div className="mb-5 flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => setActiveTab("exceptions")}
+          aria-pressed={activeTab === "exceptions"}
           className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold cursor-pointer ${
             activeTab === "exceptions"
               ? "border-[#162040] bg-[#162040] text-white"
-              : "border-[#E6484D]/45 bg-[#FDECEC] text-[#B9282E] hover:bg-[#FBD8D8]"
+              : "border-[#DC2626]/45 bg-[#FDECEC] text-[#B91C1C] hover:bg-[#FBD8D8]"
           }`}
         >
           <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Blocking Disputes</span>
+          <span>Paused orders</span>
           <span className="rounded-full bg-black/15 px-2 py-0.5 font-mono text-[10px] tabular-nums">
             {openExceptionsCount} open
           </span>
@@ -192,6 +212,7 @@ function AdminOrdersInner() {
         <button
           type="button"
           onClick={() => setActiveTab("refunds")}
+          aria-pressed={activeTab === "refunds"}
           className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold cursor-pointer ${
             activeTab === "refunds"
               ? "border-[#162040] bg-[#162040] text-white"
@@ -199,7 +220,7 @@ function AdminOrdersInner() {
           }`}
         >
           <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Late-Success Refund Reviews</span>
+          <span>Refund reviews</span>
           <span className="rounded-full bg-black/15 px-2 py-0.5 font-mono text-[10px] tabular-nums">
             {pendingRefundsCount} pending
           </span>
@@ -208,6 +229,7 @@ function AdminOrdersInner() {
         <button
           type="button"
           onClick={() => setActiveTab("orders")}
+          aria-pressed={activeTab === "orders"}
           className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold cursor-pointer ${
             activeTab === "orders"
               ? "border-[#162040] bg-[#162040] text-white"
@@ -215,7 +237,7 @@ function AdminOrdersInner() {
           }`}
         >
           <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>All Platform Orders</span>
+          <span>All orders</span>
           <span className="rounded-full bg-black/10 px-2 py-0.5 font-mono text-[10px] tabular-nums">
             {data?.orders.length ?? 0}
           </span>
@@ -225,7 +247,7 @@ function AdminOrdersInner() {
       {error && <ErrorBanner message={error} className="mb-5" />}
       {toast && (
         <SuccessToast
-          title="Reconciliation Recorded"
+          title="Decision saved"
           message={toast}
           onDismiss={() => setToast(null)}
           className="mb-5"
@@ -235,15 +257,13 @@ function AdminOrdersInner() {
       {/* ================= TAB 1: BLOCKING EXCEPTION CASES (D6) ================= */}
       {activeTab === "exceptions" && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-[#E6484D]/45 bg-[#FDECEC] p-4 text-xs text-[#7F1D1D]">
-            <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#B9282E]">
-              BLOCKING DISPUTE POLICY
+          <div className="rounded-xl border border-[#DC2626]/45 bg-[#FDECEC] p-4 text-xs text-[#7F1D1D]">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">
+              What this means
             </p>
             <p className="mt-1">
-              An <code className="font-mono font-semibold">open_blocking</code> exception case
-              prevents seller fulfilment without reversing original payment or erasing completed
-              fulfilment history. Cancelling an unfulfilled order never restocks its{" "}
-              <code className="font-mono font-semibold">sold</code> sale unit.
+              The seller cannot hand over a paused order. Allow it to continue, or cancel it. A
+              cancelled item does not go back on sale.
             </p>
           </div>
 
@@ -251,8 +271,8 @@ function AdminOrdersInner() {
             <div className="h-44 animate-pulse rounded-2xl border border-[#E5E0D6] bg-white" />
           ) : (data?.exceptionCases ?? []).length === 0 ? (
             <EmptyState
-              title="No exception cases recorded"
-              description="Blocking exception cases open automatically when an administrator upholds a listing report affecting a paid order."
+              title="No paused orders"
+              description="A paid order appears here when a report about its listing is upheld."
               icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />}
             />
           ) : (
@@ -263,20 +283,20 @@ function AdminOrdersInner() {
                 <article
                   key={exc.id}
                   className={`rounded-2xl border bg-white p-5 ${
-                    isOpen ? "border-[#E6484D]" : "border-[#E5E0D6]"
+                    isOpen ? "border-[#DC2626]" : "border-[#E5E0D6]"
                   }`}
                 >
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs font-bold text-[#162040]">
-                          #EXC-{exc.id} · Order #ORD-{exc.order_id}
+                          Order {formatOrderRef(exc.order_id)}
                         </span>
                         <StatusBadge status={exc.case_status} size="md" />
                         {exc.order_status && <StatusBadge status={exc.order_status} size="sm" />}
                         {exc.report_id && (
                           <span className="rounded bg-[#F2EFE9] px-2 py-0.5 font-mono text-[11px] text-[#4B5563]">
-                            Report #RPT-{exc.report_id}
+                            Report #{exc.report_id}
                           </span>
                         )}
                       </div>
@@ -291,7 +311,7 @@ function AdminOrdersInner() {
                         </span>
                       </p>
                       <p className="rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-xs text-[#111827]">
-                        <strong>Reason:</strong> {exc.reason}
+                        <strong>Reason:</strong> {stripRequirementCodes(exc.reason)}
                       </p>
                       {exc.resolution_note && (
                         <p className="text-xs text-[#065F46]">
@@ -309,7 +329,8 @@ function AdminOrdersInner() {
                           onChange={(e) =>
                             setNotes((prev) => ({ ...prev, [key]: e.target.value }))
                           }
-                          placeholder="Mandatory resolution audit note..."
+                          aria-label={`Decision note for order ${formatOrderRef(exc.order_id)}`}
+                          placeholder="Why did you decide this? (required)"
                           className="w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-xs"
                         />
                         <div className="flex flex-wrap gap-2">
@@ -322,16 +343,16 @@ function AdminOrdersInner() {
                             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0B7A57] px-3 py-2 text-xs font-semibold text-white hover:bg-[#096347] disabled:opacity-50 cursor-pointer"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Allow Fulfilment</span>
+                            <span>Allow handover</span>
                           </button>
                           <button
                             type="button"
                             disabled={busyKey === key || exc.order_status === "fulfilled"}
                             onClick={() => void resolveException(exc, "resolved_cancelled")}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#E6484D] px-3 py-2 text-xs font-semibold text-white hover:bg-[#C8373C] disabled:opacity-50 cursor-pointer"
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#DC2626] px-3 py-2 text-xs font-semibold text-white hover:bg-[#C8373C] disabled:opacity-50 cursor-pointer"
                           >
                             <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Cancel Order</span>
+                            <span>Cancel order</span>
                           </button>
                         </div>
                       </div>
@@ -353,14 +374,11 @@ function AdminOrdersInner() {
               <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#8A5106]" aria-hidden="true" />
               <div>
                 <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#8A5106]">
-                  ZERO AUTO-RESTOCK POLICY
+                  What this means
                 </p>
                 <p className="mt-1">
-                  Distinct verified payments arriving at/after hold expiry or after order closure
-                  enter <code className="font-mono font-semibold">refund_reviews</code> without
-                  altering order status or stealing unit allocation. Resolving a refund review{" "}
-                  <strong>never automatically restocks</strong> any{" "}
-                  <code className="font-mono font-semibold">sold</code> sale_unit.
+                  These payments arrived after the time to pay ran out, or were paid twice. Your
+                  decision is recorded here, but the refund itself is made with the payment provider.
                 </p>
               </div>
             </div>
@@ -370,8 +388,8 @@ function AdminOrdersInner() {
             <div className="h-44 animate-pulse rounded-2xl border border-[#E5E0D6] bg-white" />
           ) : (data?.refundReviews ?? []).length === 0 ? (
             <EmptyState
-              title="No late-success refund reviews"
-              description="Late or duplicate verified payments routed for manual refund reconciliation appear here."
+              title="No refund reviews"
+              description="Late or repeated payments will appear here."
               icon={<Wallet className="h-5 w-5" aria-hidden="true" />}
             />
           ) : (
@@ -387,7 +405,7 @@ function AdminOrdersInner() {
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs font-bold text-[#162040]">
-                          #RR-{rr.id} · Order #ORD-{rr.order_id} · Attempt #{rr.payment_attempt_id}
+                          Order {formatOrderRef(rr.order_id)} · Payment #{rr.payment_attempt_id}
                         </span>
                         <StatusBadge status={rr.review_status} size="md" />
                         {rr.order_status && <StatusBadge status={rr.order_status} size="sm" />}
@@ -396,7 +414,7 @@ function AdminOrdersInner() {
                         <h2 className="font-display text-base font-bold text-[#162040]">
                           {rr.listing_title || `Order #${rr.order_id}`}
                         </h2>
-                        <span className="font-mono text-base font-bold text-[#B9282E] tabular-nums">
+                        <span className="font-mono text-base font-bold text-[#B91C1C] tabular-nums">
                           {formatBDTExact(rr.amount_minor)} {rr.currency}
                         </span>
                       </div>
@@ -407,7 +425,7 @@ function AdminOrdersInner() {
                         </span>
                       </p>
                       <p className="rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-xs text-[#111827]">
-                        <strong>Capture Reason:</strong> {rr.reason}
+                        <strong>Reason:</strong> {stripRequirementCodes(rr.reason)}
                       </p>
                       {rr.resolution_note && (
                         <p className="text-xs text-[#065F46]">
@@ -424,7 +442,8 @@ function AdminOrdersInner() {
                           onChange={(e) =>
                             setNotes((prev) => ({ ...prev, [key]: e.target.value }))
                           }
-                          placeholder="Reconciliation note (e.g., Sandbox late-callback refund verified, zero restock)..."
+                          aria-label={`Decision note for the refund review of order ${formatOrderRef(rr.order_id)}`}
+                          placeholder="Why did you decide this? (required)"
                           className="w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-xs"
                         />
                         <div className="grid grid-cols-3 gap-1.5">
@@ -442,13 +461,13 @@ function AdminOrdersInner() {
                             onClick={() => void resolveRefund(rr, "resolved")}
                             className="rounded-lg bg-[#162040] px-2.5 py-2 text-xs font-semibold text-white hover:bg-[#1E2954] disabled:opacity-50 cursor-pointer"
                           >
-                            Resolve
+                            Close
                           </button>
                           <button
                             type="button"
                             disabled={busyKey === key}
                             onClick={() => void resolveRefund(rr, "rejected")}
-                            className="rounded-lg bg-[#E6484D] px-2.5 py-2 text-xs font-semibold text-white hover:bg-[#C8373C] disabled:opacity-50 cursor-pointer"
+                            className="rounded-lg bg-[#DC2626] px-2.5 py-2 text-xs font-semibold text-white hover:bg-[#C8373C] disabled:opacity-50 cursor-pointer"
                           >
                             Reject
                           </button>
@@ -468,7 +487,7 @@ function AdminOrdersInner() {
         <div className="rounded-2xl border border-[#E5E0D6] bg-white">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E0D6] p-4">
             <h2 className="font-display text-base font-bold text-[#162040]">
-              Platform Orders Ledger
+              All orders
             </h2>
             <select
               aria-label="Filter orders by status"
@@ -477,9 +496,9 @@ function AdminOrdersInner() {
               className="rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-1.5 text-xs font-semibold text-[#162040]"
             >
               <option value="">All Order Statuses</option>
-              <option value="held">Held</option>
-              <option value="confirmed">Payment Verified (Confirmed)</option>
-              <option value="fulfilled">Fulfilled</option>
+              <option value="held">Awaiting payment</option>
+              <option value="confirmed">Paid</option>
+              <option value="fulfilled">Handed over</option>
               <option value="missed">Missed</option>
               <option value="declined">Declined</option>
               <option value="expired">Expired</option>
@@ -494,7 +513,7 @@ function AdminOrdersInner() {
             <div className="p-6">
               <EmptyState
                 title="No orders match this status"
-                description="Orders created across the Dhaka marketplace will appear here."
+                description="Try another status."
                 icon={<AlertTriangle className="h-5 w-5" aria-hidden="true" />}
               />
             </div>
@@ -508,15 +527,15 @@ function AdminOrdersInner() {
                     <th className="px-4 py-3 font-semibold">Buyer / Seller</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
                     <th className="px-4 py-3 font-semibold">Amount</th>
-                    <th className="px-4 py-3 font-semibold">Deadline (+06:00)</th>
-                    <th className="px-4 py-3 text-right font-semibold">Inspect</th>
+                    <th className="px-4 py-3 font-semibold">Handover deadline</th>
+                    <th className="px-4 py-3 text-right font-semibold">Details</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E0D6]">
                   {(data?.orders ?? []).map((o) => (
                     <tr key={o.id} className="hover:bg-[#FAF8F5]/70">
                       <td className="px-4 py-3 font-mono font-bold text-[#162040]">
-                        #ORD-{o.id}
+                        {formatOrderRef(o.id)}
                         <span className="block text-[10px] font-normal text-[#667085]">
                           Qty {o.quantity}
                         </span>
@@ -556,7 +575,7 @@ function AdminOrdersInner() {
                           href={`/orders/${o.id}`}
                           className="inline-flex items-center gap-1 rounded-md border border-[#E5E0D6] bg-white px-2.5 py-1 font-semibold text-[#162040] hover:bg-[#F2EFE9]"
                         >
-                          <span>Audit</span>
+                          <span>View</span>
                           <ExternalLink className="h-3 w-3" aria-hidden="true" />
                         </Link>
                       </td>

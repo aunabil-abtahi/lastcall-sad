@@ -3,7 +3,7 @@
 
 **Team Members:** Ahanaf Abtahi (`0112420631` · Project Coordinator & Lead System Analyst) · Shawli Sharmin Prionti (`0112420327` · UI/UX Designer & Requirements Analyst) · Shahriar Alom Joy (`0112420340` · System Designer & QA Lead)  
 **Baseline Reference:** [SRS.md v0.2](../05-srs/SRS.md) · [Supabase Backend README](../../src/supabase/README.md) · [Prototype Links](../04-ui/prototype-links.md)  
-**Document Status:** Finalized (Wave 2 QA Verified — `typecheck=0`, `lint=0`, `test=31 passed / 6 skipped pending DATABASE_URL`, `next build=0`, `64/64` static pages, `80` App Router entries: `31` UI pages + `/_not-found` + `48` API routes).
+**Document Status:** Finalized (Wave 2 QA Verified — `typecheck=0`, `lint=0`, `test=47 passed / 6 skipped pending TEST_DATABASE_URL`, `next build=0`, `65/65` static pages, `83` App Router entries: `32` UI pages + `/_not-found` + `50` API routes).
 
 ---
 
@@ -20,7 +20,7 @@ LastCall v0.2 modernizes the faculty-approved legacy XAMPP PHP/MySQL architectur
 | **Relational Database** | Supabase PostgreSQL 17 (33 normalized 3NF tables, `BIGINT *_minor` BDT paisa, 4 `security_invoker` views, 7 PL/pgSQL functions / 18 triggers, RLS enabled on all 33 tables) | Supabase Managed Cloud (`mpzoiijcsmocyksurcer`, SSL enforced) | `DATABASE_URL` (Transaction/Session Pooler connection string with `sslmode=require`) |
 | **Object / File Storage** | Supabase Storage — `public-media` (public read, 5 MiB, JPEG/PNG/WebP/AVIF) & `private-evidence` (private bucket, 10 MiB, images/PDF, short-lived server-signed URLs) | Supabase Managed Storage (`mpzoiijcsmocyksurcer`) | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` |
 | **External Payment Gateway (Primary)** | **SSLCOMMERZ Sandbox V4** (`sandbox.sslcommerz.com` — bKash, Nagad, Rocket, Visa, Mastercard sandbox + IPN + Order Validation API) | SSLCOMMERZ Developer Sandbox (HTTPS) | `SSLCOMMERZ_MODE` (`sandbox`), `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_IPN_URL` |
-| **Payment Verification Harness (Secondary)** | Built-in **Academic Payment Simulator** (Timely Success, Verified Decline D2, Hold Expiry, Webhook Replay, Late Success → Refund Review D3) | Co-located in Vercel Next.js Backend (`/api/payments/simulate`) sharing the exact transactional settlement engine | None (governed by authenticated session + CSRF + `APP_URL`) |
+| **Payment Verification Harness (Secondary)** | Built-in **Academic Payment Simulator** (Timely Success, Verified Decline D2, Hold Expiry, Webhook Replay, Late Success → Refund Review D3) | Co-located in Vercel Next.js Backend (`/api/payments/simulate`) sharing the exact transactional settlement engine | `ENABLE_PAYMENT_SIMULATOR=true` opens it to buyers; admins can always use it |
 
 **Deployed URL(s):**
 - **Supabase Live Database & Storage API:** `https://mpzoiijcsmocyksurcer.supabase.co` (`ACTIVE_HEALTHY`, PostgreSQL 17, 33 tables + 4 views + 18 triggers + 2 buckets verified with 0 Security/Performance Advisor warnings)
@@ -32,7 +32,7 @@ All secrets are stored strictly in Vercel Project Environment Variables (Product
 
 | Variable Name | Exposure Scope | Required | Example / Format (Non-Secret) | Purpose |
 |---|---|---|---|---|
-| `DATABASE_URL` | Server-only | Yes (live DB) | `postgresql://postgres.<ref>:<url-encoded-pw>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require` | Server-side `pg.Pool` ACID transactions (`SELECT ... FOR UPDATE`), migrations, and integration tests |
+| `DATABASE_URL` | Server-only | Yes (live DB) | `postgresql://postgres.<ref>:<url-encoded-pw>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require` | Server-side `pg.Pool` ACID transactions (`SELECT ... FOR UPDATE`), and migrations. Integration tests use a separate `TEST_DATABASE_URL` |
 | `NEXT_PUBLIC_SUPABASE_URL` | Public / Client | Yes | `https://mpzoiijcsmocyksurcer.supabase.co` | Supabase project endpoint for storage URL resolution |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Public / Client | Yes | `sb_publishable_...` | Public anon key (strictly blocked from reading private tables via RLS `deny_direct_client_access`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only | Yes (for uploads) | `eyJ...` (stored only in Vercel/local env) | Server-side upload to `public-media`/`private-evidence` and short-lived admin signed URLs (`NFR-PRIV-01`) |
@@ -42,6 +42,9 @@ All secrets are stored strictly in Vercel Project Environment Variables (Product
 | `SSLCOMMERZ_STORE_ID` | Server-only | Optional* | `<sandbox_store_id>` | SSLCOMMERZ Sandbox merchant identifier (*Academic Payment Simulator works independently if unset) |
 | `SSLCOMMERZ_STORE_PASSWORD` | Server-only | Optional* | `<sandbox_store_password>` | SSLCOMMERZ Sandbox API password for init and server-to-server validation |
 | `SSLCOMMERZ_IPN_URL` | Server-only | Optional* | `https://<project>.vercel.app/api/payments/sslcommerz/callback` | HTTPS IPN webhook callback registered with SSLCOMMERZ Sandbox |
+| `ENABLE_PAYMENT_SIMULATOR` | Server-only | For the demo | `true` | Lets buyers pay with the Academic Payment Simulator |
+| `CRON_SECRET` | Server-only | Yes | `<long random value>` | Lets Vercel Cron run the daily maintenance sweep (`src/vercel.json`); without it the daily run is refused |
+| `DATABASE_CA_CERT` | Server-only | Optional | `<CA certificate>` | Makes the app verify the database certificate |
 
 ### 1.3 Deployment Topology Diagram
 
@@ -100,7 +103,8 @@ flowchart LR
    1. `src/supabase/migrations/0001_lastcall_core.sql` (33 tables, constraints, partial unique indexes, RLS deny policies)
    2. `src/supabase/migrations/0002_views_and_triggers.sql` (4 `security_invoker` views, 7 trigger functions / 18 triggers)
    3. `src/supabase/migrations/0003_storage_buckets.sql` (`public-media` & `private-evidence` buckets)
-   4. `src/supabase/seed.sql` (curated synthetic demo accounts, food/event/bus listings, pending review fixtures, Train NID draft, community hub)
+   4. `src/supabase/migrations/0004_community_comment_images.sql` (optional picture on community comments)
+   5. `src/supabase/seed.sql` (curated synthetic demo accounts, food/event/bus listings, pending review fixtures, Train NID draft, community hub)
    - Run Supabase Security & Performance Advisors and confirm **0 errors / 0 warnings** on all LastCall objects.
 4. **Deploy to Vercel:**
    - Merge reviewed PR to `main` (triggers automatic Vercel Production deployment) or run `vercel --prod` from the repository root with Root Directory configured to `src`.
@@ -118,23 +122,23 @@ flowchart LR
 
 ### 1.5 Verified Build & Route Inventory
 
-Verified via `npm run build` (`Next.js 15.5.31`, compiled cleanly in `13.5 s`, `64/64` static pages generated, **103 kB** shared First Load JS, `0` TypeScript errors, `0` ESLint warnings/errors):
+Verified via `npm run build` (`Next.js 15.5.31`, compiled cleanly in `13.5 s`, `65/65` static pages generated, **103 kB** shared First Load JS, `0` TypeScript errors, `0` ESLint warnings/errors):
 
-- **Total App Router Entries:** **80** (`31` application pages + `/_not-found` + `48` dynamic `/api/**` Route Handlers)
-- **Public & Buyer UI Routes (`17` pages):**
-  - Static (`○`): `/`, `/community`, `/followed-sellers`, `/leaderboard`, `/login`, `/my-tickets`, `/notifications`, `/orders`, `/preferences`, `/profile`, `/recommendations`, `/register`, `/terms`
-  - Dynamic (`ƒ`): `/listings/[id]`, `/checkout/[orderId]`, `/orders/[id]`, `/community/[id]`
+- **Total App Router Entries:** **83** (`32` application pages + `/_not-found` + `50` dynamic `/api/**` Route Handlers)
+- **Public & Buyer UI Routes (`18` pages):**
+  - Static (`○`): `/community`, `/followed-sellers`, `/leaderboard`, `/login`, `/my-tickets`, `/notifications`, `/orders`, `/preferences`, `/profile`, `/recommendations`, `/register`, `/terms`
+  - Dynamic (`ƒ`): `/`, `/listings/[id]`, `/checkout/[orderId]`, `/orders/[id]`, `/orders/[id]/success`, `/community/[id]`
 - **Seller Console UI Routes (`6` pages, Static `○`, client-authenticated & role-guarded):**
   - `/seller-apply`, `/seller/dashboard`, `/seller/events/new`, `/seller/listings/new`, `/seller/reviews`, `/seller/sales`
 - **Admin Operations UI Routes (`8` pages, Static `○`, strict `role === 'admin'` guarded):**
   - `/admin`, `/admin/audit-logs`, `/admin/demo-studio`, `/admin/eligibility`, `/admin/orders`, `/admin/reports`, `/admin/sellers`, `/admin/users`
-- **Server API Route Handlers (`48` Dynamic `ƒ` routes under `/api/**`):**
+- **Server API Route Handlers (`50` Dynamic `ƒ` routes under `/api/**`):**
   - Health, Auth & Profile (`7`): `/api/health`, `/api/auth/{csrf,login,logout,me,register}`, `/api/profile`
   - Catalogue, Locations & Events (`4`): `/api/locations`, `/api/events`, `/api/listings`, `/api/listings/[id]`
   - Orders & Dual-Mode Payment (`9`): `/api/orders`, `/api/orders/reserve`, `/api/orders/[id]`, `/api/orders/[id]/{cancel,fulfil,review}`, `/api/payments/{simulate,sslcommerz/init,sslcommerz/callback}`
   - Buyer Engagement, Community & Reports (`13`): `/api/wallet`, `/api/notifications`, `/api/notifications/read`, `/api/recommendations`, `/api/preferences`, `/api/follows`, `/api/follows/[sellerId]`, `/api/leaderboard`, `/api/community`, `/api/community/[id]`, `/api/community/[id]/{comments,like}`, `/api/reports`
   - Seller (`2`): `/api/seller/{apply,dashboard}`
-  - Admin (`13`, 100% `requireAdmin()` verified): `/api/admin/{overview,eligibility,eligibility/[listingId]/decide,evidence/[evidenceId],sellers,users,orders,refund-reviews/[id]/resolve,reports,reports/[id]/decide,exceptions/[id]/resolve,audit-logs,demo-studio}`
+  - Admin (`14`, 100% `requireAdmin()` verified): `/api/admin/{overview,eligibility,eligibility/[listingId]/decide,evidence/[evidenceId],sellers,sellers/[id]/document,users,orders,refund-reviews/[id]/resolve,reports,reports/[id]/decide,exceptions/[id]/resolve,audit-logs,demo-studio}`
 
 ### 1.6 Environments
 

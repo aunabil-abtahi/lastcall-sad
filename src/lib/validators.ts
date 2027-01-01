@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { z } from "zod";
+import { MAX_UPLOAD_BYTES } from "./upload-limits";
 
 export const ALLOWED_PUBLIC_IMAGE_MIMES = new Set([
   "image/jpeg",
@@ -15,9 +16,6 @@ export const ALLOWED_PRIVATE_EVIDENCE_MIMES = new Set([
   "application/pdf",
 ]);
 
-export const MAX_PUBLIC_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
-export const MAX_PRIVATE_EVIDENCE_BYTES = 10 * 1024 * 1024; // 10 MB
-
 export function validateUploadFile(
   mimeType: string,
   sizeBytes: number,
@@ -31,8 +29,8 @@ export function validateUploadFile(
         error: "Unsupported image type. Allowed: JPEG, PNG, WebP, AVIF.",
       };
     }
-    if (sizeBytes <= 0 || sizeBytes > MAX_PUBLIC_IMAGE_BYTES) {
-      return { valid: false, error: "Image must be between 1 byte and 5 MB." };
+    if (sizeBytes <= 0 || sizeBytes > MAX_UPLOAD_BYTES) {
+      return { valid: false, error: "Image must be 4 MB or smaller and not empty." };
     }
     return { valid: true };
   }
@@ -43,8 +41,8 @@ export function validateUploadFile(
       error: "Unsupported evidence file type. Allowed: JPEG, PNG, WebP, PDF (FR-SELLER-03).",
     };
   }
-  if (sizeBytes <= 0 || sizeBytes > MAX_PRIVATE_EVIDENCE_BYTES) {
-    return { valid: false, error: "Evidence file must be between 1 byte and 10 MB (FR-SELLER-03)." };
+  if (sizeBytes <= 0 || sizeBytes > MAX_UPLOAD_BYTES) {
+    return { valid: false, error: "Document must be 4 MB or smaller and not empty (FR-SELLER-03)." };
   }
   return { valid: true };
 }
@@ -96,8 +94,8 @@ export const safeMediaUrlSchema = z
     (v) =>
       v === "" ||
       (v.startsWith("/") && !v.startsWith("//")) ||
-      /^https?:\/\//i.test(v),
-    "Media URL must be a relative path starting with '/' or an http(s) URL."
+      /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\//i.test(v),
+    "Image must be one uploaded to LastCall."
   )
   .optional()
   .nullable();
@@ -180,15 +178,6 @@ export const sellerApplySchema = z.object({
     "individual_ticket_seller",
   ]),
   business_name: z.string().trim().min(2, "Business or display name required").max(140),
-  verification_document_path: z
-    .string()
-    .trim()
-    .min(3, "Verification document reference required")
-    .max(500)
-    .optional()
-    .nullable(),
-  document_mime_type: z.string().optional(),
-  document_size_bytes: z.coerce.number().optional(),
 });
 
 export const createEventSchema = z
@@ -448,12 +437,45 @@ export const createListingSchema = z.union([
   createDraftEntitlementSchema,
 ]);
 
+/** Picks the schema by category first; a plain union reports only "Invalid input" on failure. */
+export function parseCreateListing(raw: unknown): z.infer<typeof createListingSchema> {
+  const { category } = z
+    .object({
+      category: z.enum(
+        ["food", "event_ticket", "bus_ticket", "train_ticket", "coupon", "voucher"],
+        { errorMap: () => ({ message: "Choose a listing category." }) }
+      ),
+    })
+    .parse(raw);
+  switch (category) {
+    case "food":
+      return createFoodListingSchema.parse(raw);
+    case "event_ticket":
+      return createEventTicketListingSchema.parse(raw);
+    case "bus_ticket":
+      return createBusTicketListingSchema.parse(raw);
+    default:
+      return createDraftEntitlementSchema.parse(raw);
+  }
+}
+
+export const updateListingSchema = z
+  .object({
+    title: z.string().trim().min(3).max(180).optional(),
+    description: z.string().trim().max(2500).nullable().optional(),
+    listing_status: z.enum(["draft", "published", "withdrawn"]).optional(),
+  })
+  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+    message: "Nothing to update.",
+  });
+
 export const reserveOrderSchema = z.object({
   listing_id: z.coerce.number().int().positive(),
   quantity: z.coerce.number().int().min(1).max(20).default(1),
 });
 
 export const fulfilOrderSchema = z.object({
+  handover_code: z.string().trim().max(20).optional(),
   fulfilment_method: z.string().trim().min(2).max(160).optional(),
   fulfilment_note: z.string().trim().max(600).optional().nullable(),
 });

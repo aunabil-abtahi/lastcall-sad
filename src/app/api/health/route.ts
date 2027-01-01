@@ -17,13 +17,16 @@ export async function GET() {
     }
   }
 
-  return NextResponse.json({
-    ok: dbConnected || !dbConfigured,
-    service: "lastcall-web",
-    version: "0.2.0",
-    dbConfigured,
-    dbConnected,
-    sslcommerzConfigured: isSslcommerzConfigured(),
-    serverNow,
-  });
+  return NextResponse.json(
+    {
+      ok: dbConnected,
+      service: "lastcall-web",
+      version: "0.2.0",
+      dbConfigured,
+      dbConnected,
+      sslcommerzConfigured: isSslcommerzConfigured(),
+      serverNow,
+    },
+    { status: dbConnected ? 200 : 503 }
+  );
 }

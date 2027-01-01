@@ -1,4 +1,6 @@
-import React from "react";
+"use client";
+
+import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -126,6 +128,15 @@ export function DetailSkeleton({ className = "" }: { className?: string }) {
   );
 }
 
+/** Brings a banner into view when it appears or changes while scrolled off screen. */
+function useRevealOnChange(message: string | undefined) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest" });
+  }, [message]);
+  return ref;
+}
+
 export interface ErrorBannerProps {
   title?: string;
   message: string;
@@ -141,15 +152,17 @@ export function ErrorBanner({
   retryLabel = "Retry",
   className = "",
 }: ErrorBannerProps) {
+  const ref = useRevealOnChange(message);
   return (
     <div
+      ref={ref}
       role="alert"
-      className={`flex flex-col gap-3 rounded-xl border border-[#E6484D]/50 bg-[#FDECEC] p-4 text-[#B9282E] sm:flex-row sm:items-center sm:justify-between ${className}`}
+      className={`scroll-my-24 flex flex-col gap-3 rounded-xl border border-[#DC2626]/50 bg-[#FDECEC] p-4 text-[#B91C1C] sm:flex-row sm:items-center sm:justify-between ${className}`}
     >
       <div className="flex items-start gap-3">
-        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#E6484D]" aria-hidden="true" />
+        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#DC2626]" aria-hidden="true" />
         <div>
-          <p className="text-sm font-semibold text-[#B9282E]">{title}</p>
+          <p className="text-sm font-semibold text-[#B91C1C]">{title}</p>
           <p className="mt-0.5 text-sm text-[#991B1B]">{message}</p>
         </div>
       </div>
@@ -182,11 +195,13 @@ export function SuccessToast({
   onDismiss,
   className = "",
 }: SuccessToastProps) {
+  const ref = useRevealOnChange(message ?? title);
   return (
     <div
+      ref={ref}
       role="status"
       aria-live="polite"
-      className={`flex items-start justify-between gap-3 rounded-xl border border-[#0B7A57]/35 bg-[#E9F7F1] p-4 text-[#0B7A57] ${className}`}
+      className={`scroll-my-24 flex items-start justify-between gap-3 rounded-xl border border-[#0B7A57]/35 bg-[#E9F7F1] p-4 text-[#0B7A57] ${className}`}
     >
       <div className="flex items-start gap-3">
         <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0B7A57]" aria-hidden="true" />
@@ -217,7 +232,7 @@ export function SuccessToast({
 export function InlineFieldError({ message }: { message?: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mt-1 text-xs font-medium text-[#B9282E]">
+    <p role="alert" className="mt-1 text-xs font-medium text-[#B91C1C]">
       {message}
     </p>
   );

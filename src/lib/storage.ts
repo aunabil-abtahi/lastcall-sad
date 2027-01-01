@@ -44,7 +44,26 @@ function verifyMagicBytes(buffer: Buffer, mimeType: string): boolean {
   if (mime === "application/pdf") {
     return buffer.length >= 5 && buffer.subarray(0, 5).toString("ascii") === "%PDF-";
   }
-  return true;
+  if (mime === "image/avif") {
+    return (
+      buffer.length >= 12 &&
+      buffer.subarray(4, 8).toString("ascii") === "ftyp" &&
+      ["avif", "avis"].includes(buffer.subarray(8, 12).toString("ascii"))
+    );
+  }
+  return false;
+}
+
+/** Uploads must fail loudly: reporting success for a file nobody stored loses evidence. */
+function requireServiceClient(): SupabaseClient {
+  const client = getServiceClient();
+  if (!client) {
+    throw Object.assign(new Error("File uploads are not available on this server right now."), {
+      httpStatus: 503,
+      code: "STORAGE_NOT_CONFIGURED",
+    });
+  }
+  return client;
 }
 
 function sanitizeFileName(name: string): string {
@@ -57,7 +76,7 @@ export async function uploadPublicMedia(params: {
   fileName: string;
   mimeType: string;
   folder?: string;
-}): Promise<{ publicUrl: string; storagePath: string; uploadedToSupabase: boolean }> {
+}): Promise<{ publicUrl: string; storagePath: string }> {
   const validation = validateUploadFile(params.mimeType, params.buffer.byteLength, "public-media");
   if (!validation.valid) {
     throw Object.assign(new Error(validation.error), { httpStatus: 400 });
@@ -73,15 +92,7 @@ export async function uploadPublicMedia(params: {
   const uniqueName = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}-${sanitizeFileName(params.fileName)}`;
   const storagePath = `${folder}/${uniqueName}`;
 
-  const client = getServiceClient();
-  if (!client) {
-    return {
-      publicUrl: `/images/listings/biryani_box.jpg`,
-      storagePath,
-      uploadedToSupabase: false,
-    };
-  }
-
+  const client = requireServiceClient();
   const { error } = await client.storage
     .from("public-media")
     .upload(storagePath, params.buffer, {
@@ -97,7 +108,6 @@ export async function uploadPublicMedia(params: {
   return {
     publicUrl: data.publicUrl,
     storagePath,
-    uploadedToSupabase: true,
   };
 }
 
@@ -106,7 +116,7 @@ export async function uploadPrivateEvidence(params: {
   fileName: string;
   mimeType: string;
   folder?: string;
-}): Promise<{ storagePath: string; uploadedToSupabase: boolean }> {
+}): Promise<{ storagePath: string }> {
   const validation = validateUploadFile(
     params.mimeType,
     params.buffer.byteLength,
@@ -126,11 +136,7 @@ export async function uploadPrivateEvidence(params: {
   const uniqueName = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}-${sanitizeFileName(params.fileName)}`;
   const storagePath = `${folder}/${uniqueName}`;
 
-  const client = getServiceClient();
-  if (!client) {
-    return { storagePath, uploadedToSupabase: false };
-  }
-
+  const client = requireServiceClient();
   const { error } = await client.storage
     .from("private-evidence")
     .upload(storagePath, params.buffer, {
@@ -142,7 +148,7 @@ export async function uploadPrivateEvidence(params: {
     throw new Error(`Failed to upload private evidence: ${error.message}`);
   }
 
-  return { storagePath, uploadedToSupabase: true };
+  return { storagePath };
 }
 
 /**
@@ -164,7 +170,7 @@ export async function getPrivateEvidenceSignedUrl(
       signedUrl: null,
       expiresInSeconds,
       mode: "metadata_fallback",
-      note: "Private evidence object path verified in PostgreSQL vault; configure SUPABASE_SERVICE_ROLE_KEY to mint live short-lived signed Storage URLs.",
+      note: "File storage is not set up on this server, so the document cannot be opened.",
     };
   }
 
@@ -177,7 +183,7 @@ export async function getPrivateEvidenceSignedUrl(
       signedUrl: null,
       expiresInSeconds,
       mode: "metadata_fallback",
-      note: "Synthetic demo evidence record (no binary object uploaded to private-evidence bucket yet).",
+      note: "No file is stored for this record. Sample listings do not have real documents.",
     };
   }
 

@@ -58,16 +58,22 @@ export function MarketplaceHomeClient({
     "ending_soonest" | "highest_discount" | "lowest_price" | "newest"
   >("ending_soonest");
   const [maxBdt, setMaxBdt] = useState("");
+  const [debouncedMaxBdt, setDebouncedMaxBdt] = useState("");
   const [showNidNotice, setShowNidNotice] = useState(false);
 
   const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
   const skipInitialFetchRef = useRef(Boolean(initialData));
+  const latestRequestRef = useRef(0);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 250);
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query.trim());
+      setDebouncedMaxBdt(maxBdt);
+    }, 250);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, maxBdt]);
 
   useEffect(() => {
     if (initialData && initialData.locations.length > 0) return;
@@ -84,36 +90,51 @@ export function MarketplaceHomeClient({
     };
   }, [apiFetch, initialData]);
 
-  const fetchCatalogue = useCallback(async () => {
-    setError(null);
+  const fetchCatalogue = useCallback(async (background = false) => {
+    // Only the newest request may update the page, so a slow old search cannot overwrite it
+    const requestId = ++latestRequestRef.current;
+    if (!background) setError(null);
     const params = new URLSearchParams();
     if (category !== "all" && category !== "train_ticket") {
       params.set("category", category);
     }
     if (debouncedQuery) params.set("q", debouncedQuery);
-    if (selectedArea) params.set("area", selectedArea);
+    if (selectedArea) {
+      const [area, city] = selectedArea.split("|");
+      params.set("area", area);
+      if (city) params.set("city", city);
+    }
     if (sort) params.set("sort", sort);
-    if (maxBdt && Number(maxBdt) > 0) {
-      params.set("max_price_minor", String(bdtToMinor(Number(maxBdt))));
+    if (debouncedMaxBdt && Number(debouncedMaxBdt) > 0) {
+      params.set("max_price_minor", String(bdtToMinor(Number(debouncedMaxBdt))));
     }
 
     try {
       const data = await apiFetch<ListingsApiResponse>(
         `/api/listings?${params.toString()}`
       );
+      if (requestId !== latestRequestRef.current) return;
       setListings(data.listings ?? []);
       setExpiringSoon(data.expiringSoon ?? []);
       setServerNow(data.serverNow);
+      setStale(false);
+      setError(null);
     } catch (err) {
+      if (requestId !== latestRequestRef.current) return;
+      if (background) {
+        // Keep showing the last good results
+        setStale(true);
+        return;
+      }
       setError(
         err instanceof ApiError
           ? err.message
-          : "Unable to fetch live catalogue right now. Check connection and retry."
+          : "Could not load offers. Check your connection and try again."
       );
     } finally {
-      setLoading(false);
+      if (requestId === latestRequestRef.current) setLoading(false);
     }
-  }, [apiFetch, category, debouncedQuery, selectedArea, sort, maxBdt]);
+  }, [apiFetch, category, debouncedQuery, selectedArea, sort, debouncedMaxBdt]);
 
   useEffect(() => {
     if (skipInitialFetchRef.current) {
@@ -128,30 +149,18 @@ export function MarketplaceHomeClient({
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.hidden) return;
-      void fetchCatalogue();
+      void fetchCatalogue(true);
     }, 60_000);
     return () => window.clearInterval(timer);
   }, [fetchCatalogue]);
 
+  // Two cities can share an area name, so each option carries both
   const areaOptions = useMemo(() => {
-    const seen = new Set<string>();
-    const list: { label: string; value: string }[] = [];
+    const options = new Map<string, string>();
     for (const loc of locations) {
-      if (!seen.has(loc.area)) {
-        seen.add(loc.area);
-        list.push({ label: `${loc.area}, ${loc.city}`, value: loc.area });
-      }
+      options.set(`${loc.area}|${loc.city}`, `${loc.area}, ${loc.city}`);
     }
-    if (list.length === 0) {
-      return [
-        { label: "Dhanmondi, Dhaka", value: "Dhanmondi" },
-        { label: "Agrabad, Chattogram", value: "Agrabad" },
-        { label: "Zindabazar, Sylhet", value: "Zindabazar" },
-        { label: "Shaheb Bazar, Rajshahi", value: "Shaheb Bazar" },
-        { label: "Shib Bari, Khulna", value: "Shib Bari" },
-      ];
-    }
-    return list;
+    return Array.from(options, ([value, label]) => ({ value, label }));
   }, [locations]);
 
   const hasActiveFilters = Boolean(
@@ -164,6 +173,7 @@ export function MarketplaceHomeClient({
     setDebouncedQuery("");
     setSelectedArea("");
     setMaxBdt("");
+    setDebouncedMaxBdt("");
     setSort("ending_soonest");
     setShowNidNotice(false);
   };
@@ -175,14 +185,14 @@ export function MarketplaceHomeClient({
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl">
             <p className="font-mono text-xs font-semibold tracking-wider text-[#0B7A57] uppercase">
-              Bangladesh Marketplace · Time-Sensitive Surplus &amp; Verified Tickets
+              Surplus food and last-minute tickets
             </p>
             <h1 className="mt-1.5 font-display text-3xl font-bold leading-[1.12] tracking-tight text-[#162040] sm:text-[40px]">
-              Rescue Bangladesh&apos;s time-sensitive surplus &amp; verified seats
+              Good food and tickets, before time runs out
             </h1>
             <p className="mt-2 text-sm text-[#4B5563] sm:text-base">
-              Real-time time-decay meal markdowns across Bangladesh plus admin-vetted Event &amp;
-              Intercity Bus ticket handovers.
+              Surplus meals at falling prices, plus event and bus tickets checked by our team before
+              they go on sale.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -199,7 +209,7 @@ export function MarketplaceHomeClient({
               className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E0D6] bg-white px-3 py-1 text-xs font-semibold text-[#162040] transition-colors hover:bg-[#F2EFE9]"
             >
               <Award className="h-3.5 w-3.5 text-[#0B7A57]" aria-hidden="true" />
-              <span>Savings Rank</span>
+              <span>Leaderboard</span>
             </Link>
           </div>
         </div>
@@ -233,7 +243,7 @@ export function MarketplaceHomeClient({
         {/* Category Pills + Informative Train NID Draft-Only Notice */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
-            role="tablist"
+            role="group"
             aria-label="Marketplace categories"
             className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1"
           >
@@ -278,18 +288,18 @@ export function MarketplaceHomeClient({
         >
           <div className="mb-3.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#FDECEC] text-[#E6484D]">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#FDECEC] text-[#DC2626]">
                 <Flame className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
               <h2
                 id="expiring-soon-heading"
                 className="font-display text-base font-bold text-[#162040] sm:text-lg"
               >
-                Expiring Under 60 Minutes
+                Ending Within the Hour
               </h2>
             </div>
             <span className="font-mono text-[11px] text-[#667085] tabular-nums">
-              Auto-updates every 60s
+              Updates every minute
             </span>
           </div>
 
@@ -311,7 +321,7 @@ export function MarketplaceHomeClient({
                 <Link
                   key={item.id}
                   href={`/listings/${item.id}`}
-                  className="group flex items-center justify-between gap-3 rounded-xl border border-[#E5E0D6] bg-white p-3.5 transition-all hover:border-[#E6484D]/50 hover:shadow-xs"
+                  className="group flex items-center justify-between gap-3 rounded-xl border border-[#E5E0D6] bg-white p-3.5 transition-all hover:border-[#DC2626]/50 hover:shadow-xs"
                 >
                   <div className="min-w-0 flex-1">
                     <CountdownBadge
@@ -319,7 +329,7 @@ export function MarketplaceHomeClient({
                       serverNow={serverNow}
                       variant="dark"
                     />
-                    <p className="mt-2 truncate font-display text-sm font-bold text-[#162040] group-hover:text-[#B9282E]">
+                    <p className="mt-2 truncate font-display text-sm font-bold text-[#162040] group-hover:text-[#B91C1C]">
                       {heading}
                     </p>
                     <p className="mt-0.5 truncate text-xs text-[#667085]">{subtitle}</p>
@@ -356,7 +366,7 @@ export function MarketplaceHomeClient({
               onChange={(e) => setSelectedArea(e.target.value)}
               className="rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] py-2 pr-8 pl-8 text-xs font-medium text-[#162040] focus:border-[#162040]"
             >
-              <option value="">All Bangladesh Cities &amp; Hubs</option>
+              <option value="">All areas</option>
               {areaOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -411,7 +421,7 @@ export function MarketplaceHomeClient({
             <button
               type="button"
               onClick={resetFilters}
-              className="rounded-lg border border-[#E5E0D6] bg-white px-3 py-2 text-xs font-semibold text-[#B9282E] hover:bg-[#FDECEC] cursor-pointer"
+              className="rounded-lg border border-[#E5E0D6] bg-white px-3 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-[#FDECEC] cursor-pointer"
             >
               Reset
             </button>
@@ -426,7 +436,7 @@ export function MarketplaceHomeClient({
             href="/terms"
             className="inline-flex items-center gap-1 font-medium text-[#0B7A57] hover:underline"
           >
-            <span>Verified KYC &amp; Transfer Rules</span>
+            <span>How checks and transfers work</span>
             <ArrowRight className="h-3 w-3" aria-hidden="true" />
           </Link>
         </div>
@@ -434,9 +444,14 @@ export function MarketplaceHomeClient({
 
       {/* Main Live Catalogue Grid */}
       <section aria-label="Live marketplace offers" className="mt-6">
+        {stale && !error && !loading && (
+          <p role="status" className="mb-3 text-xs font-medium text-[#8A5106]">
+            Could not refresh just now. These are the last results we received.
+          </p>
+        )}
         {error ? (
           <ErrorBanner
-            title="Unable to fetch live catalogue"
+            title="Could not load offers"
             message={error}
             onRetry={() => {
               setLoading(true);
@@ -449,12 +464,16 @@ export function MarketplaceHomeClient({
           <EmptyState
             title={
               selectedArea
-                ? `No active rescues in ${selectedArea} right now`
+                ? `No offers in ${selectedArea.split("|")[0]} right now`
                 : "No live offers match your filters"
             }
-            description="Closing-hour surplus meals and verified Event & Bus tickets refresh throughout the day. Try clearing filters or checking another city or hub in Bangladesh."
-            actionLabel="Reset Filters"
-            onAction={resetFilters}
+            description={
+              hasActiveFilters
+                ? "Try clearing the filters or picking another area."
+                : "New food and tickets go live through the day. Please check back soon."
+            }
+            actionLabel={hasActiveFilters ? "Reset Filters" : undefined}
+            onAction={hasActiveFilters ? resetFilters : undefined}
           />
         ) : (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">

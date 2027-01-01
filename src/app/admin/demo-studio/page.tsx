@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { ApiError, useAuth } from "@/components/AuthProvider";
 import { ErrorBanner, SuccessToast } from "@/components/StateViews";
+import { useConfirm } from "@/components/useConfirm";
 import { formatDhakaDateTime } from "@/lib/format";
 import { AdminShell } from "../_components/AdminShell";
 
@@ -53,6 +54,7 @@ export default function AdminDemoStudioPage() {
   const [lastSweep, setLastSweep] = useState<SweepResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const { confirm, confirmDialog } = useConfirm();
 
   const loadStudio = useCallback(async () => {
     setLoading(true);
@@ -76,9 +78,15 @@ export default function AdminDemoStudioPage() {
 
   const handleUpdateHoldConfig = async (minutes: number) => {
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60) {
-      setError("Hold duration must be an integer between 1 and 60 minutes.");
+      setError("Enter a whole number from 1 to 60 minutes.");
       return;
     }
+    const accepted = await confirm({
+      title: `Give buyers ${minutes} minute${minutes === 1 ? "" : "s"} to pay?`,
+      message: "This applies to every new reservation on the site.",
+      confirmLabel: "Change time limit",
+    });
+    if (!accepted) return;
     setBusyAction("update_config");
     setError(null);
     setToast(null);
@@ -168,13 +176,14 @@ export default function AdminDemoStudioPage() {
   };
 
   const handleClearDemoData = async () => {
-    if (
-      !window.confirm(
-        "Clear all sample listings and their associated orders? Live user listings will remain untouched."
-      )
-    ) {
-      return;
-    }
+    const accepted = await confirm({
+      title: "Delete all sample listings?",
+      message:
+        "Sample listings and every order made on them are deleted for good. Listings made by real users stay.",
+      confirmLabel: "Delete sample data",
+      danger: true,
+    });
+    if (!accepted) return;
     setBusyAction("clear_demo_data");
     setError(null);
     setToast(null);
@@ -197,9 +206,8 @@ export default function AdminDemoStudioPage() {
 
   return (
     <AdminShell
-      title="System Tools & Sample Data"
-      subtitle="Configure checkout hold timers, run on-demand expiry sweeps, and manage sample marketplace listings."
-      eyebrow="PLATFORM SETTINGS & MAINTENANCE"
+      title="System tools"
+      subtitle="Set the checkout time limit, clear out expired items, and manage sample listings."
       actions={
         <button
           type="button"
@@ -207,14 +215,15 @@ export default function AdminDemoStudioPage() {
           className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E0D6] bg-white px-3 py-2 text-xs font-semibold text-[#162040] hover:bg-[#F2EFE9] cursor-pointer"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-          <span>Sync</span>
+          <span>Refresh</span>
         </button>
       }
     >
+      {confirmDialog}
       {error && <ErrorBanner message={error} className="mb-5" />}
       {toast && (
         <SuccessToast
-          title="Action Completed"
+          title="Done"
           message={toast}
           onDismiss={() => setToast(null)}
           className="mb-5"
@@ -252,14 +261,13 @@ export default function AdminDemoStudioPage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#0B7A57]">
-                CHECKOUT CONFIGURATION
+                Checkout
               </p>
               <h2 className="mt-0.5 font-display text-lg font-bold text-[#162040]">
-                Reservation Hold Timer
+                Time limit to pay
               </h2>
               <p className="mt-1 text-xs text-[#4B5563]">
-                Adjust how long reserved items remain locked for a buyer during checkout before
-                automatically returning to available stock.
+                How long a reserved item is kept for a buyer before it goes back on sale.
               </p>
             </div>
             <Sliders className="h-5 w-5 shrink-0 text-[#162040]" aria-hidden="true" />
@@ -307,7 +315,7 @@ export default function AdminDemoStudioPage() {
             >
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
-                {busyAction === "update_config" ? "Saving..." : "Apply Custom Minutes"}
+                {busyAction === "update_config" ? "Saving..." : "Save"}
               </span>
             </button>
           </div>
@@ -315,17 +323,17 @@ export default function AdminDemoStudioPage() {
           {studio?.config && (
             <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-[#E5E0D6] pt-4 font-mono text-[11px] text-[#4B5563]">
               <p>
-                Login Throttle:{" "}
+                Sign-in limit:{" "}
                 <strong className="text-[#162040]">
-                  {studio.config.login_throttle_max_failures} fails /{" "}
-                  {studio.config.login_throttle_window_minutes}m
+                  {studio.config.login_throttle_max_failures} tries in{" "}
+                  {studio.config.login_throttle_window_minutes} min
                 </strong>
               </p>
               <p>
-                Session Expiry:{" "}
+                Signed out after:{" "}
                 <strong className="text-[#162040]">
-                  {studio.config.session_idle_minutes}m idle /{" "}
-                  {studio.config.session_absolute_hours}h max
+                  {studio.config.session_idle_minutes} min idle or{" "}
+                  {studio.config.session_absolute_hours} h
                 </strong>
               </p>
             </div>
@@ -335,15 +343,15 @@ export default function AdminDemoStudioPage() {
         {/* Control 2: Maintenance & Sample Data */}
         <section className="space-y-4 rounded-2xl border border-[#E5E0D6] bg-white p-6 lg:col-span-6">
           <div>
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#C97A10]">
-              CATALOGUE &amp; EXPIRY TOOLS
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8A5106]">
+              Listings
             </p>
             <h2 className="mt-0.5 font-display text-lg font-bold text-[#162040]">
-              Maintenance &amp; Sample Data
+              Sample data and clean-up
             </h2>
             <p className="mt-1 text-xs text-[#4B5563]">
-              Seed curated sample listings across Bangladesh cities, refresh sample deadlines, run
-              an expiry sweep, or clear sample data without affecting real user listings.
+              Add sample listings for a demo, give them new deadlines, or delete them. Real user
+              listings are not touched. Clean-up ends reservations and listings that are out of time.
             </p>
           </div>
 
@@ -352,13 +360,13 @@ export default function AdminDemoStudioPage() {
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleCreateDemoData()}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#EA580C] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#C2410C] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#C2410C] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] disabled:opacity-50 cursor-pointer"
             >
               <Database className="h-4 w-4" aria-hidden="true" />
               <span>
                 {busyAction === "create_demo_data"
-                  ? "Seeding Sample Listings..."
-                  : "Seed Sample Listings"}
+                  ? "Adding..."
+                  : "Add sample listings"}
               </span>
             </button>
 
@@ -371,8 +379,8 @@ export default function AdminDemoStudioPage() {
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               <span>
                 {busyAction === "seed_demo"
-                  ? "Refreshing Timers..."
-                  : "Refresh Sample Timers"}
+                  ? "Updating..."
+                  : "Reset sample deadlines"}
               </span>
             </button>
 
@@ -384,7 +392,7 @@ export default function AdminDemoStudioPage() {
             >
               <Play className="h-4 w-4" aria-hidden="true" />
               <span>
-                {busyAction === "run_sweep" ? "Running Sweep..." : "Run Expiry Sweep"}
+                {busyAction === "run_sweep" ? "Cleaning up..." : "Run clean-up"}
               </span>
             </button>
 
@@ -392,10 +400,10 @@ export default function AdminDemoStudioPage() {
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleClearDemoData()}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#E6484D]/45 bg-[#FDECEC] px-5 py-2.5 text-sm font-semibold text-[#B9282E] transition-colors hover:bg-[#FAD6D6] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg border border-[#DC2626]/45 bg-[#FDECEC] px-5 py-2.5 text-sm font-semibold text-[#B91C1C] transition-colors hover:bg-[#FAD6D6] disabled:opacity-50 cursor-pointer"
             >
               <span>
-                {busyAction === "clear_demo_data" ? "Clearing Sample Data..." : "Clear Sample Data"}
+                {busyAction === "clear_demo_data" ? "Deleting..." : "Delete sample data"}
               </span>
             </button>
           </div>
@@ -404,7 +412,7 @@ export default function AdminDemoStudioPage() {
             <div className="rounded-xl border border-[#0B7A57]/35 bg-[#E9F7F1] p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#0B7A57]">
-                  LAST SWEEP SUMMARY
+                  Last clean-up
                 </span>
                 {lastSweep.ran_at && (
                   <span className="font-mono text-[10px] text-[#065F46] tabular-nums">
@@ -414,10 +422,10 @@ export default function AdminDemoStudioPage() {
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {[
-                  { label: "Expired Holds", val: lastSweep.expired_holds },
-                  { label: "Released Units", val: lastSweep.released_units },
-                  { label: "Auto-Missed Orders", val: lastSweep.missed_orders },
-                  { label: "Expired Listings", val: lastSweep.expired_listings },
+                  { label: "Reservations ended", val: lastSweep.expired_holds },
+                  { label: "Units back on sale", val: lastSweep.released_units },
+                  { label: "Orders missed", val: lastSweep.missed_orders },
+                  { label: "Listings ended", val: lastSweep.expired_listings },
                 ].map((c) => (
                   <div
                     key={c.label}

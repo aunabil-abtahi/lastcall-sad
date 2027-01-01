@@ -20,8 +20,14 @@ export async function GET(req: NextRequest) {
       [authRes.auth.user.id]
     );
 
-    const unreadCount = res.rows.filter((n) => !n.is_read).length;
-    return NextResponse.json({ notifications: res.rows, unreadCount });
+    const unreadRes = await query<{ count: number }>(
+      `SELECT COUNT(*)::INT AS count FROM public.notifications WHERE user_id = $1 AND is_read = FALSE`,
+      [authRes.auth.user.id]
+    );
+    return NextResponse.json({
+      notifications: res.rows,
+      unreadCount: Number(unreadRes.rows[0]?.count ?? 0),
+    });
   } catch (err) {
     return handleApiError(err);
   }

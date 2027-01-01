@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { handleApiError } from "@/lib/http";
-import type { LeaderboardRow, SellerAnalytics } from "@/lib/types";
+import type { LeaderboardRow, VendorSummary } from "@/lib/types";
 
 /**
  * GET /api/leaderboard
@@ -20,12 +20,18 @@ export async function GET() {
         LIMIT 10
         `
       ),
-      query<SellerAnalytics>(
+      query<VendorSummary>(
         `
-        SELECT *
-        FROM public.view_seller_analytics
-        WHERE verification_status = 'approved'
-        ORDER BY total_units_sold DESC, average_rating DESC
+        SELECT vsa.seller_id, vsa.seller_type,
+               COALESCE(vsa.business_name, vsa.seller_name) AS business_name,
+               vsa.active_listings, vsa.fulfilled_orders, vsa.total_units_sold,
+               vsa.average_rating, vsa.review_count
+        FROM public.view_seller_analytics vsa
+        JOIN public.users u ON u.id = vsa.seller_id
+        JOIN public.seller_profiles sp ON sp.user_id = vsa.seller_id
+        WHERE sp.verification_status = 'approved'
+          AND u.account_status = 'active'
+        ORDER BY vsa.total_units_sold DESC, vsa.average_rating DESC
         LIMIT 10
         `
       ),

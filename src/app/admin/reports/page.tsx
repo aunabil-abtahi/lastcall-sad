@@ -16,6 +16,7 @@ import {
   SuccessToast,
 } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
+import { useConfirm } from "@/components/useConfirm";
 import { formatDhakaDateTime } from "@/lib/format";
 import type { Report, ReportStatus } from "@/lib/types";
 import { AdminShell } from "../_components/AdminShell";
@@ -32,6 +33,7 @@ export default function AdminReportsPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | ReportStatus>("all");
   const [loading, setLoading] = useState<boolean>(true);
   const [notes, setNotes] = useState<Record<number, string>>({});
+  const { confirm, confirmDialog } = useConfirm();
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -44,7 +46,7 @@ export default function AdminReportsPage() {
       setReports(res.reports ?? []);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Failed to load moderation reports queue."
+        err instanceof ApiError ? err.message : "Could not load reports."
       );
     } finally {
       setLoading(false);
@@ -61,8 +63,36 @@ export default function AdminReportsPage() {
   ) => {
     const note = (notes[rep.id] ?? "").trim();
     if (note.length < 3) {
-      setError("Enter a clear moderation resolution note (min 3 characters) before deciding.");
+      setError("Write a note of at least 3 characters before you decide.");
       return;
+    }
+
+    if (action !== "dismiss") {
+      const paidOrders = Number(rep.affected_paid_orders ?? 0);
+      const accepted = await confirm({
+        ...(action === "uphold_withdraw"
+          ? {
+              title: `Take ${rep.listing_title || "this listing"} off sale?`,
+              message:
+                paidOrders > 0
+                  ? `Unpaid reservations are cancelled and ${paidOrders} paid order${paidOrders === 1 ? "" : "s"} will be paused until you review ${paidOrders === 1 ? "it" : "them"}.`
+                  : "The listing is withdrawn and unpaid reservations are cancelled.",
+              confirmLabel: "Take off sale",
+            }
+          : action === "remove_post"
+            ? {
+                title: `Remove ${rep.post_title || "this post"}?`,
+                message: "Nobody will be able to see the post any more.",
+                confirmLabel: "Remove post",
+              }
+            : {
+                title: `Suspend ${rep.reported_user_name || "this user"}?`,
+                message: "They will be signed out right away and cannot sign in until reactivated.",
+                confirmLabel: "Suspend account",
+              }),
+        danger: true,
+      });
+      if (!accepted) return;
     }
 
     setBusyId(rep.id);
@@ -82,19 +112,19 @@ export default function AdminReportsPage() {
 
       if (action === "uphold_withdraw") {
         setToast(
-          `Report #RPT-${rep.id} UPHELD: Listing withdrawn, ${outcome.voidedHolds} unpaid hold(s) voided, and ${outcome.openedExceptions} blocking Exception Case(s) opened on paid orders.`
+          `The listing is off sale. ${outcome.voidedHolds} unpaid reservation(s) cancelled and ${outcome.openedExceptions} paid order(s) paused.`
         );
       } else if (action === "dismiss") {
-        setToast(`Report #RPT-${rep.id} dismissed with recorded audit note.`);
+        setToast("The report was dismissed.");
       } else if (action === "remove_post") {
-        setToast(`Report #RPT-${rep.id} upheld — community post removed.`);
+        setToast("The post was removed.");
       } else {
-        setToast(`Report #RPT-${rep.id} upheld — reported account suspended & sessions revoked.`);
+        setToast("The account was suspended and signed out.");
       }
 
       await loadReports();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not record moderation decision.");
+      setError(err instanceof ApiError ? err.message : "Could not save your decision.");
     } finally {
       setBusyId(null);
     }
@@ -107,8 +137,8 @@ export default function AdminReportsPage() {
 
   return (
     <AdminShell
-      title="Moderation Report Triage Queue"
-      subtitle="Investigate user-filed listing, community post, and seller reports. Upholding a listing report withdraws unsold stock, voids unpaid holds, and opens blocking exceptions on paid orders."
+      title="Reports"
+      subtitle="Reports from users about listings, community posts and sellers."
       actions={
         <button
           type="button"
@@ -120,11 +150,12 @@ export default function AdminReportsPage() {
         </button>
       }
     >
+      {confirmDialog}
       {/* Status Tabs */}
       <div className="mb-5 flex flex-wrap gap-2">
         {(
           [
-            { key: "all", label: "All Reports" },
+            { key: "all", label: "All" },
             { key: "open", label: "Open" },
             { key: "reviewing", label: "In Review" },
             { key: "resolved_upheld", label: "Upheld" },
@@ -140,6 +171,7 @@ export default function AdminReportsPage() {
               key={tab.key}
               type="button"
               onClick={() => setStatusFilter(tab.key)}
+              aria-pressed={statusFilter === tab.key}
               className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
                 statusFilter === tab.key
                   ? "border-[#162040] bg-[#162040] text-white"
@@ -155,7 +187,7 @@ export default function AdminReportsPage() {
       {error && <ErrorBanner message={error} className="mb-5" />}
       {toast && (
         <SuccessToast
-          title="Moderation Action Executed"
+          title="Decision saved"
           message={toast}
           onDismiss={() => setToast(null)}
           className="mb-5"
@@ -170,8 +202,8 @@ export default function AdminReportsPage() {
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          title="No moderation reports in this filter"
-          description="Abuse or authenticity reports filed by buyers or community members appear here without modifying paid orders until upheld."
+          title="No reports here"
+          description="New reports from users will appear here."
           icon={<Flag className="h-5 w-5" aria-hidden="true" />}
         />
       ) : (
@@ -186,7 +218,7 @@ export default function AdminReportsPage() {
                 key={rep.id}
                 className={`rounded-2xl border bg-white p-5 ${
                   isActionable && paidAffected > 0
-                    ? "border-[#E6484D]"
+                    ? "border-[#DC2626]"
                     : "border-[#E5E0D6]"
                 }`}
               >
@@ -194,7 +226,7 @@ export default function AdminReportsPage() {
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs font-bold text-[#162040]">
-                        #RPT-{rep.id}
+                        Report #{rep.id}
                       </span>
                       <StatusBadge status={rep.report_status} size="md" />
                       {rep.listing_id && (
@@ -213,9 +245,9 @@ export default function AdminReportsPage() {
                         </span>
                       )}
                       {paidAffected > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded bg-[#E6484D] px-2 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
+                        <span className="inline-flex items-center gap-1 rounded bg-[#DC2626] px-2 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
                           <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                          {paidAffected} PAID ORDER{paidAffected > 1 ? "S" : ""} AFFECTED (D6)
+                          {paidAffected} paid order{paidAffected > 1 ? "s" : ""} affected
                         </span>
                       )}
                     </div>
@@ -255,7 +287,8 @@ export default function AdminReportsPage() {
                         onChange={(e) =>
                           setNotes((prev) => ({ ...prev, [rep.id]: e.target.value }))
                         }
-                        placeholder="Mandatory moderation decision note (recorded in audit & order_events)..."
+                        aria-label={`Decision note for report ${rep.id}`}
+                        placeholder="Why did you decide this? (required)"
                         className="w-full rounded-lg border border-[#E5E0D6] bg-[#FAF8F5] px-3 py-2 text-xs text-[#111827]"
                       />
 
@@ -265,13 +298,13 @@ export default function AdminReportsPage() {
                             type="button"
                             disabled={busyId === rep.id}
                             onClick={() => void handleDecision(rep, "uphold_withdraw")}
-                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#E6484D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#C8373C] disabled:opacity-50 cursor-pointer"
+                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#C8373C] disabled:opacity-50 cursor-pointer"
                           >
                             <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>
                               {paidAffected > 0
-                                ? `Uphold, Withdraw & Open D6 Blocking Exception (${paidAffected})`
-                                : "Uphold & Withdraw Listing (+ Void Holds)"}
+                                ? `Take off sale and pause ${paidAffected} paid order${paidAffected > 1 ? "s" : ""}`
+                                : "Take listing off sale"}
                             </span>
                           </button>
                         )}
@@ -281,10 +314,10 @@ export default function AdminReportsPage() {
                             type="button"
                             disabled={busyId === rep.id}
                             onClick={() => void handleDecision(rep, "remove_post")}
-                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#E6484D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#C8373C] disabled:opacity-50 cursor-pointer"
+                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#C8373C] disabled:opacity-50 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Uphold &amp; Remove Community Post</span>
+                            <span>Remove post</span>
                           </button>
                         )}
 

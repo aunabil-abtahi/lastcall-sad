@@ -162,7 +162,8 @@ export async function POST(req: NextRequest) {
           attempt,
           sandboxConfigured: false,
           error:
-            "SSLCOMMERZ Sandbox credentials are not configured in this environment. Use the Academic Payment Simulator below.",
+            "Online payment is not set up on this server. Your reservation is still held until the timer runs out.",
+          code: "GATEWAY_NOT_CONFIGURED",
         },
         { status: 503 }
       );
@@ -187,7 +188,7 @@ export async function POST(req: NextRequest) {
         {
           error:
             initResult.failedReason ||
-            "SSLCOMMERZ Sandbox could not create a payment session. Try the Academic Payment Simulator.",
+            "The payment gateway could not start a session. Please try again.",
           attempt,
           sandboxConfigured: true,
         },
