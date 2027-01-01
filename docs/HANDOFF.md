@@ -28,7 +28,7 @@ Port the old PHP/MySQL project into this faculty-template repo on a Vercel-compa
 - **Demo logins:** The accounts on the login page, admin included, stay there on purpose for the faculty demo.
 - **Wording:** Never use "Escrow". Use "Payment Verified" or "Verified Transfer".
 - **Design system:** "Dhaka Night-Market Editorial x Boarding-Pass Utility".
-  - Colors: `#FAF8F5` alabaster, `#162040` navy, `#C2410C` orange (`#9A3412` dark), `#C97A10` ochre, `#0B7A57` emerald.
+  - Colors: `#FFFBF7` ivory page, `#FAF8F5` alabaster fields, `#162040` navy, `#C2410C` orange (`#9A3412` dark), `#C97A10` ochre, `#0B7A57` emerald.
   - Fonts: Bricolage Grotesque, Plus Jakarta Sans, JetBrains Mono.
 
 ## Live external assets
@@ -39,7 +39,7 @@ Port the old PHP/MySQL project into this faculty-template repo on a Vercel-compa
 | Supabase project | `mpzoiijcsmocyksurcer` · https://mpzoiijcsmocyksurcer.supabase.co (account "aunabil-abtahi's Project") |
 | GitHub | https://github.com/aunabil-abtahi/lastcall-sad (branch `main`) |
 
-Figma has 4 pages and 57 variables. The 12 key frames are exported to `docs/04-ui/figma/`. Stitch has 10 screens, exported to `docs/04-ui/screens/`.
+Figma has 1 page with 3 sections, 35 frames, 550 click links and 68 variables. It was matched to the live site on 2 Jan 2027, and all 35 frames are exported to `docs/04-ui/figma/`. Stitch has 10 screens, exported to `docs/04-ui/screens/`.
 
 ## What is built (all pushed)
 - `docs/05-srs/SRS.md` v0.2 has 135 requirements and test cases TC-01 to TC-135, with decisions D1 to D6 resolved.
@@ -66,7 +66,7 @@ Figma has 4 pages and 57 variables. The 12 key frames are exported to `docs/04-u
 3. Run a real logged-in QA pass: reserve, pay with the simulator, fulfil with the buyer's code, admin approve, and Train NID blocked.
 4. Run the 4-person usability pilot and the Supabase restore check (SRS NFR-USE-01 and NFR-REC-02). These are marked pending in the docs.
 5. Add real image URLs for the Event and Bus listings. The seed sets `image_url` to null for some.
-6. Optional polish: only some Figma frames are wired into clickable flows. The SRS and test docs say "pending" for anything not executed. Keep that honest and do not claim live-DB results until they are run.
+6. The SRS and test docs say "pending" for anything not executed. Keep that honest and do not claim live-DB results until they are run.
 
 ## Demo logins (seed data)
 - `admin@lastcall.test` / `Admin@1234`

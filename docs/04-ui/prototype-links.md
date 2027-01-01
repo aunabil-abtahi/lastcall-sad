@@ -11,11 +11,11 @@
 
 | Artifact | Platform | Status | Link / Identifier |
 |---|---|---|---|
-| **Interactive Hi-Fi Prototype & Component Library** | Figma Design | Live (1 Master Page, 3 Sections, 23 Frames, 233 Wired Prototype Links, 2 Flows) | [LastCall — SAD-APJ UI Prototype](https://www.figma.com/design/zrexOBm4XG7EuwuDmdTT24) (`fileKey: zrexOBm4XG7EuwuDmdTT24`) |
+| **Interactive Hi-Fi Prototype & Component Library** | Figma Design | Live (1 Master Page, 3 Sections, 35 Frames, 550 Wired Prototype Links, 2 Flows; matches the live site as of 2 Jan 2027) | [LastCall — SAD-APJ UI Prototype](https://www.figma.com/design/zrexOBm4XG7EuwuDmdTT24) (`fileKey: zrexOBm4XG7EuwuDmdTT24`) |
 | **Visual Design System & Generated Screen Suite** | Google Stitch | Complete (10/10 Audited Screens + Design System) | [LastCall Stitch Project](https://stitch.withgoogle.com/projects/2780855204678703474) (`projectId: 2780855204678703474`, `designSystem: assets/1229399506216620724`) |
 | **Exported Stitch Screen PNGs** | Local Repo | Complete (10/10 PNGs Re-Audited) | [`docs/04-ui/screens/`](./screens/) |
-| **Exported Figma Frame Snapshots** | Local Repo | Exported (23 Frame PNGs) | [`docs/04-ui/figma/`](./figma/) |
-| **Brand Mark Reference** | Local Reference | Active | Hourglass mark (Deep Harbor Navy disc `#162040`, Signal Coral top sand `#E6484D`, Warm Ochre/Amber bottom sand `#C97A10` / `#F8DC76`, crisp white frame) |
+| **Exported Figma Frame Snapshots** | Local Repo | Exported (35 Frame PNGs) | [`docs/04-ui/figma/`](./figma/) |
+| **Brand Mark Reference** | Local Reference | Active | Hourglass mark (Deep Harbor Navy disc `#162040`, red top sand `#DC2626`, amber bottom sand `#F5B942` with a `#F8DC76` falling grain, crisp white frame) |
 
 ---
 
@@ -37,16 +37,19 @@ LastCall rejects generic dark-purple SaaS templates in favor of a warm, daylight
 
 | Token Name | Hex | Role & Usage Rule | Contrast Reference |
 |---|---|---|---|
-| `bg.canvas` | `#FAF8F5` | **Warm Alabaster** — primary page background (60% neutral surface) | Base canvas |
+| `bg.canvas` | `#FFFBF7` | **Warm Ivory** — primary page background (60% neutral surface) | Base canvas |
+| `bg.field` | `#FAF8F5` | **Warm Alabaster** — form fields, inset panels and summary boxes | Inset surface |
 | `bg.elevated` | `#FFFFFF` | **Pure White** — listing cards, ticket stubs, modals, form containers | Elevated surface |
 | `bg.subtle` | `#F2EFE9` | **Warm Linen** — filter bar well, secondary metadata rows, table headers | Subtle surface |
 | `border.hairline` | `#E5E0D6` | **Stone** — 1 px card borders, dividers, dashed ticket-stub perforation line | Structural hairline |
-| `ink.primary` | `#162040` | **Deep Harbor Navy** — brand mark, display headlines, primary nav & default CTAs (30% authority) | `14.8:1` on `#FAF8F5`, `15.6:1` on `#FFFFFF` (AAA) |
+| `ink.primary` | `#162040` | **Deep Harbor Navy** — brand mark, display headlines, primary nav & default CTAs (30% authority) | `15.5:1` on `#FFFBF7`, `16.0:1` on `#FFFFFF` (AAA) |
 | `ink.navyHover` | `#1E2954` | **Deep Harbor Navy (Hover/Active)** — primary button hover & dark-glass countdown pill base | `12.6:1` on `#FFFFFF` (AAA) |
-| `ink.secondary` | `#4B5568` | **Slate Harbor** — body copy, descriptions, form labels | `7.5:1` on `#FFFFFF` (AAA) |
+| `ink.secondary` | `#4B5563` | **Slate Harbor** — body copy, descriptions, form labels | `7.6:1` on `#FFFFFF` (AAA) |
 | `ink.muted` | `#646B7A` | **Warm Graphite** — captions, timestamps, secondary metadata | `5.3:1` on `#FFFFFF` (AA) |
-| `accent.coral` | `#E6484D` | **Signal Coral** — used *sparingly* (≤10%) for `<60 min` urgency pills, active hold timer warning, and primary **Reserve** CTA | Large bold white text + icon accents |
-| `accent.coralInk` | `#B9282E` | **Signal Coral Ink** — small error/urgency text on light surfaces (`#FDF0F0` tint) | `5.6:1` on `#FFFFFF` (AA) |
+| `accent.brand` | `#C2410C` | **LastCall Orange** — primary **Reserve** and **List an Item** buttons, active navigation underline | `5.2:1` with `#FFFFFF` (AA) |
+| `accent.brandHover` | `#9A3412` | **LastCall Orange (Hover)** — hover state of the orange buttons | `7.3:1` with `#FFFFFF` (AAA) |
+| `accent.red` | `#DC2626` | **Signal Red** — used *sparingly* for `<60 min` urgency, the hold timer, errors and destructive actions | `4.8:1` on `#FFFFFF` (AA) |
+| `accent.redInk` | `#B91C1C` | **Signal Red Ink** — small error/urgency text on light surfaces (`#FDECEC` tint) | `6.5:1` on `#FFFFFF`, `5.7:1` on `#FDECEC` (AA) |
 | `accent.ochre` | `#C97A10` | **Warm Ochre** — Intercity Bus & Event Ticket borders, boarding-pass accents, Bangladesh Railway NID callout border | `3.6:1` graphical/UI contrast (AA UI) |
 | `accent.ochreInk` | `#8A5106` | **Warm Ochre Ink** — text inside `#FEF6E6` transit & compliance badges | `6.0:1` on `#FEF6E6` (AA/AAA) |
 | `accent.ochreTint` | `#FEF6E6` | **Warm Ochre Tint** — bus/event category pill background & NID warning surface | Soft transit tint |
@@ -77,11 +80,11 @@ LastCall rejects generic dark-purple SaaS templates in favor of a warm, daylight
 
 ## 4. Signature Domain Components
 
-1. **Food Rescue Card:** Edge-to-edge 16:10 food photography (warm editorial photography), top-left dark-glass mono countdown pill (`rgba(22,32,64,0.88)` + Coral dot for `<60m`), Forest Emerald `-50% NOW` badge, Dhaka neighborhood & verified bakery row, pickup window progress bar (`20:30–22:00 +06:00`), mini time-decay step indicator (`30% -> 50% -> 65%`), struck-through original `৳` + bold mono sale `৳`, unit stock (`3 of 6 units left`).
-2. **Perforated Ticket Stub Card (Event & Intercity Bus):** Two-column boarding-pass layout on `#FFFFFF` with semicircular radial cutout notches matching `#FAF8F5` canvas and a `1px dashed #E5E0D6` tear-line separating main route/event details (`DHK -> CXB`, `Green Line · AC Business`, `Arambagh 22:30 +06:00`) from the right stub (`Seat B-4`, Forest Emerald `Admin Verified Transfer` stamp, mono `৳1,650`, `Reserve Seat` CTA).
+1. **Food Rescue Card:** Edge-to-edge 16:10 food photography (warm editorial photography), top-left dark-glass mono countdown pill (`rgba(22,32,64,0.88)` + red dot for `<60m`), Forest Emerald `-50% NOW` badge, Dhaka neighborhood & verified bakery row, pickup window progress bar (`20:30–22:00 +06:00`), mini time-decay step indicator (`30% -> 50% -> 65%`), struck-through original `৳` + bold mono sale `৳`, unit stock (`3 of 6 units left`).
+2. **Perforated Ticket Stub Card (Event & Intercity Bus):** Two-column boarding-pass layout on `#FFFFFF` with semicircular radial cutout notches matching the `#FFFBF7` canvas and a `1px dashed #E5E0D6` tear-line separating main route/event details (`DHK -> CXB`, `Green Line · AC Business`, `Arambagh 22:30 +06:00`) from the right stub (`Seat B-4`, Forest Emerald `Admin Verified Transfer` stamp, mono `৳1,650`, `Reserve Seat` CTA).
 3. **Dual-Mode Checkout Panel:** Persistent top `10:00` mono hold timer progress bar + frozen price receipt (`FR-ORDER-04`) + clearly separated **(1) SSLCOMMERZ Sandbox** (bKash / Nagad / Visa-Mastercard) and **(2) Academic Payment Simulator** (5 deterministic SRS scenario triggers + live chronological `OrderEvent` audit log).
 4. **Bangladesh Railway NID Compliance Callout:** Warm Ochre `#FEF6E6` callout with `1px solid #C97A10` left accent stripe (`4px`), icon + bold heading *"Train Tickets — Draft-Only (Publication Blocked)"*, clearly citing Bangladesh Railway e-ticket NID / Birth Registration passenger verification (`FR-LIST-03`, `FR-TRANS-03`).
-5. **Status Badge Matrix (Color + Icon + Text):** `Available` (Emerald), `Held` (Ochre), `Confirmed` (Navy), `Fulfilled` (Emerald solid check), `Missed` (Coral outline), `Declined` (Coral tint), `Pending Review` (Ochre tint), `Draft-Only / NID Blocked` (Linen + Ochre border).
+5. **Status Badge Matrix (Color + Icon + Text):** `Available` (Emerald), `Held` (Ochre), `Confirmed` (Navy), `Fulfilled` (Emerald solid check), `Missed` (red outline), `Declined` (red tint), `Pending Review` (Ochre tint), `Draft-Only / NID Blocked` (Linen + Ochre border).
 
 ---
 
@@ -110,13 +113,15 @@ All 10 screens below were generated and refined via Stitch MCP (`GEMINI_3_8_FLAS
 ## 6. Figma Live Prototype Registry
 
 **Figma File:** [LastCall — SAD-APJ UI Prototype](https://www.figma.com/design/zrexOBm4XG7EuwuDmdTT24) (`fileKey: zrexOBm4XG7EuwuDmdTT24`)  
-**Master Page:** `LastCall · Complete Prototype (Desktop + Mobile)` (`0:1`) · **Wired Connections:** `233` (`Smart Animate` 200ms `ease-out` / `Back`)  
+**Master Page:** `LastCall · Complete Prototype (Desktop + Mobile)` (`0:1`) · **Wired Connections:** `550` (281 desktop, 269 mobile; on click, `Dissolve` 150ms)  
+**Variables:** `68` colour, spacing and type variables. Screens use seeded demo data, and the pickup code `K7M4QX` is made up.  
+**Version history:** the earlier coral design is saved as *"Before matching the live site (coral design)"*.  
 **Flow Starting Points:** `Desktop Full Flow` (`7:7` — `01 Home`) · `Mobile Full Flow (390px)` (`9:7` — `M01 Mobile Home`)
 
 | Section | Section Node ID | Frames (Node IDs) | Local Export Folder |
 |---|---|---|---|
-| `01 · Desktop Screens (1280px)` | `31:1781` | `01 Home` (`7:7`), `02 Food Rescue Detail` (`7:346`), `03 Bus Ticket Detail` (`7:469`), `04 Checkout (SSLCOMMERZ + Collapsible Simulator)` (`7:564`), `05 Order Success Receipt` (`31:1675`), `06 Order & Ticket Wallet` (`7:676`), `07 Seller Studio` (`8:7`), `08 Admin Eligibility Desk` (`8:154`), `09 Admin Ops & Moderation` (`8:302`), `10 Community & Leaderboard` (`8:408`), `11 Sign-In & Register` (`31:1740`) | [`docs/04-ui/figma/`](./figma/) |
-| `02 · Mobile Screens (390px)` | `31:1782` | `M01 Mobile Home` (`9:7`), `M02 Mobile Food Rescue Detail` (`20:925`), `M03 Mobile Bus Ticket Detail` (`20:969`), `M04 Mobile Checkout` (`9:138`), `M05 Mobile Order Success Receipt` (`31:1700`), `M06 Mobile Order & Ticket Wallet` (`20:1013`), `M07 Mobile Seller Studio` (`20:1056`), `M08 Mobile Admin Eligibility Desk` (`20:1094`), `M09 Mobile Admin Ops & Moderation` (`20:1128`), `M10 Mobile Community & Leaderboard` (`20:1162`), `M11 Mobile Sign-In & Register` (`20:1222`) | [`docs/04-ui/figma/`](./figma/) |
+| `01 · Desktop Screens (1280px)` | `31:1781` | `01 Home` (`7:7`), `02 Food Rescue Detail` (`7:346`), `03 Bus Ticket Detail` (`7:469`), `04 Checkout (SSLCOMMERZ)` (`7:564`), `05 Order Success Receipt` (`31:1675`), `06 Order & Ticket Wallet` (`7:676`), `07 Seller Studio` (`8:7`), `08 Admin Eligibility Desk` (`8:154`), `09 Admin Ops & Moderation` (`8:302`), `10 Community & Leaderboard` (`8:408`), `11 Sign-In & Register` (`31:1740`), `13 Order with Pickup Code` (`56:4874`), `14 Seller Orders & Handover` (`56:10784`), `15 New Listing (Food)` (`56:11256`), `16 New Listing (Bus Ticket)` (`56:11857`), `17 Leaderboard` (`56:12452`), `18 My Orders` (`56:12942`) | [`docs/04-ui/figma/`](./figma/) |
+| `02 · Mobile Screens (390px)` | `31:1782` | `M01 Mobile Home` (`9:7`), `M02 Mobile Food Rescue Detail` (`20:925`), `M03 Mobile Bus Ticket Detail` (`20:969`), `M04 Mobile Checkout` (`9:138`), `M05 Mobile Order Success Receipt` (`31:1700`), `M06 Mobile Order & Ticket Wallet` (`20:1013`), `M07 Mobile Seller Studio` (`20:1056`), `M08 Mobile Admin Eligibility Desk` (`20:1094`), `M09 Mobile Admin Ops & Moderation` (`20:1128`), `M10 Mobile Community & Leaderboard` (`20:1162`), `M11 Mobile Sign-In & Register` (`20:1222`), `M12 Order with Pickup Code` (`56:7707`), `M13 Seller Orders & Handover` (`56:7986`), `M14 New Listing (Food)` (`56:8474`), `M15 New Listing (Bus Ticket)` (`56:9091`), `M16 Leaderboard` (`56:9702`), `M17 My Orders` (`56:10213`) | [`docs/04-ui/figma/`](./figma/) |
 | `03 · UI State Matrix` | `31:1783` | `12 Week-03 UI State Matrix` (`9:181`) | [`docs/04-ui/figma/`](./figma/) |
 
 ---
