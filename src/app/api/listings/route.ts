@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { canUserSellCategory, getAuthContext, requireAuth } from "@/lib/auth";
 import { query, withTransaction } from "@/lib/db";
 import { ACTIVE_SELLER_CONDITION } from "@/lib/catalogue";
@@ -62,7 +62,8 @@ export async function GET(req: NextRequest) {
     }
 
     // Public catalogue strictly queries view_public_catalogue (FR-SEARCH-01, NFR-PRIV-01)
-    await runOpportunisticMaintenanceSweep();
+    // After the response: the catalogue view already leaves out listings past their cutoff
+    after(() => runOpportunisticMaintenanceSweep());
     const conditions: string[] = [ACTIVE_SELLER_CONDITION];
     const params: unknown[] = [];
 

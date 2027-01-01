@@ -61,6 +61,7 @@ Figma has 4 pages and 57 variables. The 12 key frames are exported to `docs/04-u
 
 ## NOT done yet — next steps
 1. Create a separate test database, set `TEST_DATABASE_URL` and run the 6 database tests.
+   - Vercel functions run in Seoul (`icn1`, set in `src/vercel.json`) because the Supabase database is there. Keep the two together: from another continent every query adds about 0.2 s.
 2. In Vercel, set `CRON_SECRET` (daily clean-up) and `ENABLE_PAYMENT_SIMULATOR=true` (simulator for buyers). `src/.env.example` explains every setting.
 3. Run a real logged-in QA pass: reserve, pay with the simulator, fulfil with the buyer's code, admin approve, and Train NID blocked.
 4. Run the 4-person usability pilot and the Supabase restore check (SRS NFR-USE-01 and NFR-REC-02). These are marked pending in the docs.
